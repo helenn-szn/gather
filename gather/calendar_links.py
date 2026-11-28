@@ -18,9 +18,26 @@ def start_end(event: dict):
     if not iso:
         return None
     day = dt.date.fromisoformat(iso)
-    m = re.search(r"\b(\d{1,2})(?:[:.](\d{2}))?\s*(a\.?\s?m\.?|p\.?\s?m\.?|am|pm)?", event.get("time") or "", re.I)
-    if not m:
+    text = event.get("time") or ""
+    first = TIME_RE.search(text)
+    t0 = _clock(first) if first else None
+    if not t0:
         return day, None
+    start = dt.datetime.combine(day, t0)
+    # an end time only when it's written as a range: "7 PM – 11 PM", "7pm to 11pm"
+    rest = re.match(r"\s*(?:–|-|to|till|until)\s*", text[first.end():], re.I)
+    second = TIME_RE.match(text, first.end() + rest.end()) if rest else None
+    t1 = _clock(second) if second else None
+    end = dt.datetime.combine(day, t1) if t1 else start + dt.timedelta(hours=3)
+    if end <= start:
+        end += dt.timedelta(days=1)  # "8 PM - 1 AM" ends after midnight
+    return start, end
+
+
+TIME_RE = re.compile(r"\b(\d{1,2})(?:[:.](\d{2}))?\s*(a\.?\s?m\.?|p\.?\s?m\.?|am|pm)?", re.I)
+
+
+def _clock(m) -> dt.time | None:
     hour, minute = int(m.group(1)), int(m.group(2) or 0)
     ampm = (m.group(3) or "").lower().replace(".", "").replace(" ", "")
     if ampm == "pm" and hour < 12:
@@ -30,9 +47,8 @@ def start_end(event: dict):
     if not ampm and 1 <= hour <= 7:
         hour += 12  # "dinner at 6" means the evening
     if hour > 23 or minute > 59:
-        return day, None
-    start = dt.datetime.combine(day, dt.time(hour, minute))
-    return start, start + dt.timedelta(hours=3)
+        return None
+    return dt.time(hour, minute)
 
 
 def links(event: dict, guest: dict | None = None) -> dict | None:

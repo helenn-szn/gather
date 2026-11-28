@@ -594,6 +594,18 @@ function field(label, key, opts = {}) {
   ctl.value = wiz.form[key] || ""; ctl.addEventListener("input", () => wiz.form[key] = ctl.value);
   return h("label", {class: "f", style: opts.grow ? `flex:${opts.grow}` : null}, h("span", {}, label, opts.hint ? h("i", {}, " " + opts.hint) : null), ctl);
 }
+// Times to pick from, every 30 minutes, starting in the morning and running past midnight.
+const TIMES = Array.from({length: 48}, (_, i) => { const H = (6 + Math.floor(i / 2)) % 24, h12 = H % 12 || 12;
+  return `${h12}:${i % 2 ? "30" : "00"} ${H < 12 ? "AM" : "PM"}`; });
+function timeFields() {
+  const val = wiz.form.time || "";
+  const start = h("select", {class: "i", name: "time_start"}, h("option", {value: ""}, "Pick a time"));
+  if (val && !TIMES.includes(val)) start.append(h("option", {value: val}, val));  // something typed before
+  TIMES.forEach(t => start.append(h("option", {value: t}, t)));
+  start.value = val;
+  start.onchange = () => { wiz.form.time = start.value; saveWiz(); };
+  return [h("label", {class: "f", style: "flex:1 1 160px"}, h("span", {}, "Time"), start)];
+}
 function wizStep1() {
   const types = h("div", {class: "types"});
   Object.entries(S.themes).forEach(([k, t]) => types.append(h("button", {type: "button", class: "type" + (wiz.form.type === k ? " on" : ""), "aria-pressed": wiz.form.type === k ? "true" : "false",
@@ -602,7 +614,7 @@ function wizStep1() {
   const form = h("form", {class: "card pad", style: "display:flex;flex-wrap:wrap;gap:16px", onsubmit: async ev => { ev.preventDefault(); await saveEvent(); }},
     wiz.form.type === "other" ? field("What kind of event?", "type_label", {req: true, max: 40, grow: "1 1 100%", ph: "Baby shower, game night, book club, graduation…"}) : null,
     field("Event name", "name", {req: true, max: 80, grow: "2 1 340px", ph: "Christmas Dinner"}),
-    field("Date", "date_iso", {type: "date", req: true}), field("Time", "time", {grow: "1 1 160px", ph: "6:00 p.m."}),
+    field("Date", "date_iso", {type: "date", req: true}), ...timeFields(),
     field("Where", "location", {hint: "(everyone sees this)", grow: "2 1 340px", ph: "Helen's home, New York"}),
     field("Full address", "address", {hint: "(only confirmed guests, privately)", grow: "2 1 340px", max: 200}),
     field("RSVP by", "rsvp_iso", {type: "date", hint: "(optional)"}), field("Budget", "budget", {hint: "(only you see this)", ph: "$300", max: 30}),
