@@ -13,19 +13,20 @@ The host can also create events, add guests and launch from here
 import hmac
 import json
 import secrets
+import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from . import agent, budget, calendar_links, config, cooking, events, groups, photos, potluck, santa, store, themes
+from . import agent, budget, calendar_links, config, events, groups, photos, potluck, santa, store, themes
 
 PAGE_FILE = Path(__file__).parent / "dashboard.html"
 WELCOME_FILE = Path(__file__).parent / "welcome.html"
 ASSETS = Path(__file__).parent.parent / "assets"
 _gate_cache = {"at": 0.0, "data": None}
 _ai_uses: dict[int, list[float]] = {}
-VISITOR_AI_PER_HOUR = events._env_int("VISITOR_AI_PER_HOUR", 20)  # cooking and food plans for signed-up hosts
+VISITOR_AI_PER_HOUR = events._env_int("VISITOR_AI_PER_HOUR", 20)  # food plans for signed-up hosts
 
 
 def _ai_allowed(host: dict) -> bool:
@@ -40,21 +41,31 @@ def _ai_allowed(host: dict) -> bool:
     return True
 
 
+def _fetch_gate_stats() -> None:
+    try:
+        import requests
+        from . import gate_sign
+        body = json.dumps({"nonce": secrets.token_hex(8)}).encode()
+        r = requests.post(config.gate_url() + "/stats", data=body, timeout=5,
+                          headers=gate_sign.sign(config.gate_secret(), body))
+        _gate_cache["data"] = r.json() if r.ok else {"error": f"gate answered {r.status_code}"}
+    except Exception as exc:
+        _gate_cache["data"] = {"error": f"gate unreachable: {exc.__class__.__name__}"}
+    finally:
+        _gate_cache["busy"] = False
+
+
 def gate_stats() -> dict | None:
-    """Allowed/blocked counts from the policy gate (cached for 10 seconds)."""
+    """Allowed/blocked counts from the policy gate. Refreshed in the background every
+    10 seconds, so the dashboard never waits on the gate Sprite."""
     if not config.gate_url():
         return None
-    if time.time() - _gate_cache["at"] > 10:
-        try:
-            import requests
-            from . import gate_sign
-            body = json.dumps({"nonce": secrets.token_hex(8)}).encode()
-            r = requests.post(config.gate_url() + "/stats", data=body, timeout=5,
-                              headers=gate_sign.sign(config.gate_secret(), body))
-            _gate_cache["data"] = r.json() if r.ok else {"error": f"gate answered {r.status_code}"}
-        except Exception as exc:
-            _gate_cache["data"] = {"error": f"gate unreachable: {exc.__class__.__name__}"}
-        _gate_cache["at"] = time.time()
+    if time.time() - _gate_cache["at"] > 10 and not _gate_cache.get("busy"):
+        _gate_cache["at"], _gate_cache["busy"] = time.time(), True
+        if _gate_cache["data"] is None:
+            _fetch_gate_stats()  # first time: wait once so the page has numbers
+        else:
+            threading.Thread(target=_fetch_gate_stats, daemon=True).start()
     return _gate_cache["data"]
 
 
@@ -153,7 +164,6 @@ def state(event_id: int | None = None, host: dict | None = None) -> dict:
         "food": food, "food_limits": potluck.LIMITS,
         "upcoming": _upcoming(event, guests),
         "santa": santa.summary(event),
-        "cooking": cooking.get(event),
         "serve_default": _serve_default(event),
         "budget": budget.summary(event, sum(g["party_size"] for g in guests if g["status"] == "attending")),
         "expected": _expected(guests),
@@ -427,19 +437,9 @@ class Handler(BaseHTTPRequestHandler):
             if sub == "reset":
                 santa.reset(event)
                 return self._json(200, {"ok": True})
-        wants_ai = (action == "cooking" and not (len(parts) > 4 and parts[4] == "toggle")) or \
-            (action == "budget" and len(parts) > 4 and parts[4] == "plan")
+        wants_ai = action == "budget" and len(parts) > 4 and parts[4] == "plan"
         if wants_ai and not _ai_allowed(self.host):
             return self._json(429, {"error": "That's a lot of plans this hour. Try again a bit later."})
-        if action == "cooking":
-            if len(parts) > 4 and parts[4] == "toggle":
-                cooking.toggle(event, int(body.get("i", -1)))
-                return self._json(200, {"ok": True})
-            try:
-                return self._json(200, {"ok": True, "plan": cooking.make_plan(
-                    event, str(body.get("dishes") or ""), str(body.get("serve_at") or ""))})
-            except ValueError as exc:
-                return self._json(400, {"error": str(exc)})
         if action == "food":
             f = str(body.get("food") or "")
             if f not in ("home", "out", "catered"):

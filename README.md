@@ -40,10 +40,7 @@ Sprite**.
   privately who they're buying for and that person's wishlist. Guests tell Gus their
   wishlist anytime and he passes it on quietly. Nobody learns who drew them.
 - **Food plan per event:** cooking at home, eating out, or catered. For eating out and
-  catered events Gus doesn't ask guests to bring dishes, and there's no cooking plan.
-- **Cooking plan** (home cooking only): the host lists what they're cooking; Gus builds a
-  timeline working back from serving time, scaled to the headcount, leaving out what
-  guests are bringing.
+  catered events Gus doesn't ask guests to bring dishes.
 - **Budget planner and shopping list:** give a budget (any currency) and Gus works out the
   amount per head, drafts a menu that covers every dietary need (sized for the people who
   need it), skips what guests are bringing, and writes a shopping list with quantities and
@@ -73,7 +70,6 @@ gather/
   calendar_links.py  "Add to calendar" links
   santa.py         Secret Santa draw and private messages
   photos.py        photo collection and album
-  cooking.py       the host's cooking timeline
   budget.py        expenses against the event budget
   themes.py        event theme packs
   agent.py         invite, listen (email + Telegram), follow up
@@ -176,7 +172,7 @@ What keeps it safe:
 * Each host only sees their own events, guests, activity, flags and photos. Gus's memory
   is kept in a separate Pinecone namespace per host.
 * Visitors can have 10 events with 30 guests each, launch 10 events a day, and make 20 food
-  or cooking plans an hour. All visitors together can launch 100 events a day and 300 people
+  plans an hour. All visitors together can launch 100 events a day and 300 people
   can sign up a day (5 per IP address). Change any of these in `.env`: `VISITOR_EVENTS`,
   `VISITOR_GUESTS`, `VISITOR_LAUNCHES_PER_DAY`, `VISITOR_AI_PER_HOUR`,
   `VISITOR_DAILY_LAUNCHES`, `SIGNUPS_PER_DAY`.

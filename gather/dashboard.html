@@ -138,6 +138,17 @@ textarea.i{min-height:88px;resize:vertical}
 .pagehead h2{font-size:24px;font-weight:600;letter-spacing:-.025em}
 .pagehead p{margin:4px 0 0;color:var(--muted);font-size:13.5px}
 .mbar,.scrim{display:none}
+button,a,.nav,.type,label{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.btn,.btn2,.ib,.type,.nav,.filters button{transition:transform .08s ease,background-color .12s}
+.btn:active,.btn2:active,.ib:active,.type:active,.nav:active,.filters button:active{transform:scale(.96)}
+.wait{opacity:.55;pointer-events:none}
+#busy{position:fixed;top:0;left:0;right:0;height:3px;z-index:60;pointer-events:none;opacity:0;transition:opacity .15s;
+  background:linear-gradient(90deg,transparent,var(--pumpkin),transparent) no-repeat;background-size:40% 100%;animation:busy 1s linear infinite}
+body.busy #busy{opacity:1}
+@keyframes busy{from{background-position:-60% 0}to{background-position:160% 0}}
+.main{min-width:0}
+.fi > :last-child{flex:1 1 0;min-width:0;overflow-wrap:anywhere}
+td small,td b{overflow-wrap:anywhere}
 .burger{width:42px;height:42px;border-radius:10px;border:1px solid var(--line);background:#fff;display:grid;place-items:center;color:var(--ink);cursor:pointer}
 .drawertop:empty{display:none}
 @media (max-width:900px){.app{flex-direction:column}
@@ -157,7 +168,19 @@ textarea.i{min-height:88px;resize:vertical}
   .nav{padding:11px 10px;font-size:15px}
   .guscard{margin-top:18px}
   .main{margin:0;border-radius:0;box-shadow:none}
-  header.top{position:static;height:auto;padding:14px 18px}.content{padding:18px}}
+  header.top{position:static;height:auto;padding:14px 18px}.content{padding:16px}
+  html,body{overflow-x:hidden}
+  input.i,textarea.i,select.i,.evpick{font-size:16px}  /* under 16px, iPhones zoom in on tap */
+  .fi{flex-wrap:wrap;gap:2px 10px}.fi .w,.fi .kd{flex:0 0 auto}.fi > :last-child{flex:1 1 100%}
+  table.gt thead{display:none}
+  table.gt,table.gt tbody{display:block}
+  table.gt tr{display:grid;grid-template-columns:1fr 1fr;gap:10px 14px;padding:14px 16px;border-top:1px solid var(--line2)}
+  table.gt tr:first-child{border-top:0}
+  table.gt td{display:block;padding:0;border:0;min-width:0}
+  table.gt td:first-child{grid-column:1/-1}
+  table.gt td[data-l]::before{content:attr(data-l);display:block;font-size:11px;font-weight:500;color:var(--muted);margin-bottom:3px}
+  table.gt td.empty{grid-column:1/-1}
+  .pagehead h2{font-size:21px}}
 </style>
 </head>
 <body>
@@ -178,7 +201,6 @@ textarea.i{min-height:88px;resize:vertical}
     <a class="nav" href="#group" data-p="group"></a>
     <div class="sec">Extras</div>
     <a class="nav" href="#santa" data-p="santa"></a>
-    <a class="nav" href="#cooking" data-p="cooking"></a>
     <a class="nav" href="#budget" data-p="budget"></a>
     <a class="nav" href="#photos" data-p="photos"></a>
     <div class="sec">Other</div>
@@ -200,6 +222,7 @@ textarea.i{min-height:88px;resize:vertical}
   </div>
 </div>
 <div class="toast" id="toast" role="status"></div>
+<div id="busy" aria-hidden="true"></div>
 <script>
 "use strict";
 const KEY = new URLSearchParams(location.search).get("key") || "";
@@ -289,19 +312,29 @@ function dateParts(iso) { if (!iso) return null; const d = new Date(iso + "T12:0
 function dateBox(iso, at) { const p = at ? (() => { const d = new Date(at * 1000); return {mon: d.toLocaleString("en", {month: "short"}), day: String(d.getDate()).padStart(2, "0")}; })() : dateParts(iso);
   return h("div", {class: "datebox"}, h("small", {}, p ? p.mon : "—"), h("b", {}, p ? p.day : "?")); }
 function chip(text, cls, icon) { return h("span", {class: "chip " + cls}, icon ? ic(icon, 14) : null, text); }
+// Instant feedback: the tapped button dims and a bar runs along the top until the server answers.
+let lastTap = null, pending = 0;
+document.addEventListener("pointerdown", e => { lastTap = {el: e.target.closest("button,.btn,.btn2,.ib"), at: Date.now()}; }, true);
 async function api(path, body) {
   const sep = path.includes("?") ? "&" : "?";
-  const r = await fetch(path + sep + "key=" + encodeURIComponent(KEY), body === undefined ? {} :
-    {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
-  let data = {}; try { data = await r.json(); } catch (e) {}
-  if (!r.ok) throw new Error(data.error || `Error ${r.status}`);
-  return data;
+  const post = body !== undefined;
+  const btn = post && lastTap && Date.now() - lastTap.at < 2000 ? lastTap.el : null;
+  if (post) { pending++; document.body.classList.add("busy"); if (btn) btn.classList.add("wait"); }
+  try {
+    const r = await fetch(path + sep + "key=" + encodeURIComponent(KEY), !post ? {} :
+      {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
+    let data = {}; try { data = await r.json(); } catch (e) {}
+    if (!r.ok) throw new Error(data.error || `Error ${r.status}`);
+    return data;
+  } finally {
+    if (post) { if (btn) btn.classList.remove("wait"); if (--pending <= 0) { pending = 0; document.body.classList.remove("busy"); } }
+  }
 }
 
 // ---------- shell ----------
 const NAV = {home: ["home", "Home"], events: ["cal", "Events"], guests: ["users", "Guests"], food: ["food", "Food"],
              group: ["chat", "Group"], safety: ["shield", "Safety"], activity: ["list", "Activity"],
-             santa: ["gift", "Secret Santa"], cooking: ["clock", "Cooking plan"], budget: ["wallet", "Budget"], photos: ["image", "Photos"]};
+             santa: ["gift", "Secret Santa"], budget: ["wallet", "Budget"], photos: ["image", "Photos"]};
 function setupShell() {
   const ring = () => svg(`<svg width="28" height="28" viewBox="-4 -4 72 72" role="img" aria-label="Gather"><path d="${RING}" fill="#E8630F" stroke="#E8630F" stroke-width="3" stroke-linejoin="round"/><circle cx="32" cy="32" r="8.5" fill="#fff"/><circle cx="32" cy="32" r="5" fill="#5F6F52"/></svg>`);
   $("#mring").replaceWith(ring());
@@ -348,7 +381,6 @@ function renderShell() {
     a.classList.toggle("on", a.dataset.p === p);
     const old = a.querySelector(".badge"); if (old) old.remove();
     if (a.dataset.p === "home" && S.flags.length) a.append(h("span", {class: "badge"}, S.flags.length));
-    if (a.dataset.p === "cooking") a.style.display = S.event && S.event.food && S.event.food !== "home" ? "none" : "";
   });
   $("#title").replaceChildren("Gather  /  ", h("b", {}, p === "new" ? "New event" : NAV[p] ? NAV[p][1] : "Home"));
   $("#hostname").textContent = S.host_name || "Host"; $("#avatar").textContent = (S.host_name || "H")[0].toUpperCase();
@@ -445,14 +477,14 @@ function pageEvents() {
 }
 function pageGuests() {
   if (!S.event) return [noEvent()];
-  const tbl = h("table", {}, h("thead", {}, h("tr", {}, ["Guest", "Status", "Party", "Dietary", "Bringing", "Group"].map(t => h("th", {}, t)))));
+  const tbl = h("table", {class: "gt"}, h("thead", {}, h("tr", {}, ["Guest", "Status", "Party", "Dietary", "Bringing", "Group"].map(t => h("th", {}, t)))));
   const tb = h("tbody"); tbl.append(tb);
   S.guests.forEach(g => tb.append(h("tr", {},
     h("td", {}, h("b", {}, g.name), h("small", {}, g.channel === "telegram" ? "via Telegram" : g.email || "no email yet"),
       g.channel !== "telegram" && g.telegram_link ? h("button", {class: "tg", onclick: () => { navigator.clipboard.writeText(g.telegram_link); toast(`Copied ${g.name}'s Telegram link`); }}, "Copy Telegram link") : null),
-    h("td", {}, chip(STATUS[g.status] || g.status, "c-" + g.status), h("small", {}, g.last_heard ? "heard " + ago(g.last_heard) : g.followups ? plural(g.followups, "nudge") : "")),
-    h("td", {}, g.party_size), h("td", {}, g.dietary.join(", ") || "–"), h("td", {}, g.bringing || "–"),
-    h("td", {}, g.in_group ? chip("In group", "c-attending", "check") : "–"))));
+    h("td", {"data-l": "Status"}, chip(STATUS[g.status] || g.status, "c-" + g.status), h("small", {}, g.last_heard ? "heard " + ago(g.last_heard) : g.followups ? plural(g.followups, "nudge") : "")),
+    h("td", {"data-l": "Party"}, g.party_size), h("td", {"data-l": "Dietary"}, g.dietary.join(", ") || "–"), h("td", {"data-l": "Bringing"}, g.bringing || "–"),
+    h("td", {"data-l": "Group"}, g.in_group ? chip("In group", "c-attending", "check") : "–"))));
   if (!S.guests.length) tb.append(h("tr", {}, h("td", {colspan: 6, class: "empty"}, "No guests yet.")));
   const add = h("form", {class: "card pad", style: "display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap", onsubmit: async ev => {
     ev.preventDefault(); const fd = new FormData(ev.target);
@@ -578,7 +610,7 @@ function wizStep1() {
     h("div", {class: "f", style: "flex:1 1 100%;display:flex;flex-direction:column;gap:7px"}, h("span", {style: "font-size:12.5px;font-weight:550;color:var(--ink2)"}, "Food"),
       h("div", {class: "filters", style: "align-self:flex-start"}, [["home", "We're cooking"], ["out", "Eating out"], ["catered", "Catered"]].map(([k, l]) =>
         h("button", {type: "button", class: wiz.form.food === k ? "on" : "", onclick: () => { wiz.form.food = k; render(); }}, l))),
-      h("span", {style: "font-size:12.5px;color:var(--muted)"}, wiz.form.food === "home" ? "Gus asks guests what they'll bring, and you get a cooking plan." : "Gus won't ask guests to bring food.")),
+      h("span", {style: "font-size:12.5px;color:var(--muted)"}, wiz.form.food === "home" ? "Gus asks guests what they'll bring and keeps the dishes balanced." : "Gus won't ask guests to bring food.")),
     field("Anything guests should know", "details", {area: true, max: 1500, grow: "1 1 100%", ph: "Dress code, parking, kids, plus-ones, what to bring…"}),
     h("div", {style: "flex:1 1 100%;display:flex;justify-content:space-between;align-items:center"}, h("span", {class: "err"}, wiz.err),
       h("button", {class: "btn"}, wiz.id ? "Save and continue" : "Next: add guests", ic("arrow", 16))));
@@ -699,40 +731,6 @@ function pageSanta() {
   out.push(h("section", {class: "row", style: "align-items:flex-start"}, list, side));
   return out;
 }
-let cookDraft = null, cookBusy = false;
-function pageCooking() {
-  if (!S.event) return [noEvent()];
-  if (S.event.food && S.event.food !== "home") return [h("div", {class: "card pad", style: "display:flex;gap:16px;align-items:center;flex-wrap:wrap"},
-    h("span", {style: "flex:1 1 300px"}, S.event.food === "out" ? "You're eating out, so there's nothing to cook." : "The food is catered, so there's nothing to cook."),
-    h("button", {class: "btn2", onclick: async () => { await api(`/api/events/${S.event.id}/food`, {food: "home"}); load(true); }}, "We're cooking after all"))];
-  const plan = S.cooking;
-  if (!cookDraft || cookDraft.event !== S.event.id) cookDraft = {event: S.event.id, serve_at: plan ? plan.serve_at : S.serve_default,
-    dishes: plan ? plan.dishes : S.food_plan && S.food_plan.menu.length ? S.food_plan.menu.map(m => m.dish + (m.serves ? ` (serves ${m.serves})` : "")).join("\n") : ""};
-  const dishes = h("textarea", {class: "i", name: "dishes", maxlength: 1500, placeholder: "Jollof rice for 12\nRoast chicken\nChocolate cake"}); dishes.value = cookDraft.dishes; dishes.oninput = () => cookDraft.dishes = dishes.value;
-  const serve = h("input", {class: "i", name: "serve_at", type: "time"}); serve.value = cookDraft.serve_at; serve.oninput = () => cookDraft.serve_at = serve.value;
-  const bringing = S.guests.filter(g => g.bringing && g.status === "attending").map(g => g.bringing);
-  const form = h("form", {class: "card pad", style: "display:flex;flex-direction:column;gap:14px", onsubmit: async ev => { ev.preventDefault(); cookBusy = true; render();
-      try { await api(`/api/events/${S.event.id}/cooking`, {dishes: cookDraft.dishes, serve_at: cookDraft.serve_at}); toast("Your plan is ready"); } catch (e) { toast(e.message); }
-      cookBusy = false; load(true); }},
-    h("div", {class: "row"}, h("label", {class: "f", style: "flex:3 1 360px"}, h("span", {}, "What are you cooking?"), dishes),
-      h("label", {class: "f", style: "flex:1 1 160px"}, h("span", {}, "Food on the table at"), serve)),
-    h("p", {style: "margin:0;color:var(--muted);font-size:13px"}, `For ${S.headcount + 1} people` + (Object.keys(S.dietary).length ? ", with " + Object.entries(S.dietary).map(([k, n]) => `${n} ${k}`).join(", ") : "") +
-      (bringing.length ? `. Guests are bringing: ${bringing.join(", ")}, so Gus leaves those out.` : ".")),
-    h("div", {}, h("button", {class: "btn", disabled: cookBusy}, ic("clock"), cookBusy ? "Uncle Gus is planning…" : plan ? "Make a new plan" : "Make my plan")));
-  const out = [needActive(), form];
-  if (plan && plan.steps.length) {
-    const box = h("div", {class: "card pad"}, h("div", {style: "display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"}, h("h2", {}, "Your timeline"),
-      chip(`${plan.done.length}/${plan.steps.length} done`, plan.done.length === plan.steps.length ? "c-live" : "c-new")));
-    plan.steps.forEach((st, i) => { const done = plan.done.includes(i);
-      box.append(h("label", {class: "up", style: "cursor:pointer;" + (done ? "opacity:.5" : "")},
-        h("input", {type: "checkbox", checked: done, style: "width:16px;height:16px;accent-color:var(--pumpkin)", onchange: async () => { await api(`/api/events/${S.event.id}/cooking/toggle`, {i}); load(true); }}),
-        h("span", {style: "flex:0 0 86px;font-weight:600;font-variant-numeric:tabular-nums"}, st.time),
-        h("span", {style: "flex:1" + (done ? ";text-decoration:line-through" : "")}, st.task, st.dish ? h("small", {style: "display:block;color:var(--muted);font-size:12px"}, st.dish) : null))); });
-    out.push(box);
-    if (plan.tips.length) out.push(h("div", {class: "note"}, themeGus(S.theme.key, 40, "#fff"), h("div", {style: "display:flex;flex-direction:column;gap:4px"}, h("b", {}, "Uncle Gus's tips"), plan.tips.map(t => h("span", {}, t)))));
-  }
-  return out;
-}
 const budgetDraft = {what: "", amount: "", category: "other"}, planDraft = {event: null, people: "", wishes: ""};
 let planBusy = false;
 function pageBudget() {
@@ -833,7 +831,7 @@ function pagePhotos() {
   return out;
 }
 
-const PAGES = {home: pageHome, events: pageEvents, guests: pageGuests, food: pageFood, group: pageGroup, safety: pageSafety, activity: pageActivity, new: pageNew, santa: pageSanta, cooking: pageCooking, budget: pageBudget, photos: pagePhotos};
+const PAGES = {home: pageHome, events: pageEvents, guests: pageGuests, food: pageFood, group: pageGroup, safety: pageSafety, activity: pageActivity, new: pageNew, santa: pageSanta, budget: pageBudget, photos: pagePhotos};
 function render() {
   if (!S) return;
   saveWiz();
@@ -844,7 +842,7 @@ function render() {
   const scroll = window.scrollY;
   const focusName = keep ? document.activeElement.name : null;
   const SUB = {guests: "Everyone invited, and what they've told Uncle Gus.", food: "Who's bringing what, so the table stays balanced.",
-               group: "Your event's Telegram group.", santa: "Names in a hat, handled by Uncle Gus.", photos: "One album from everyone's phones.", cooking: "A timeline that works back from when food hits the table.", budget: "Plan food and shopping within your budget, and track what you spend. Only you see this.", safety: "What the policy gate allowed and blocked.", activity: "Everything Uncle Gus has done, newest first."};
+               group: "Your event's Telegram group.", santa: "Names in a hat, handled by Uncle Gus.", photos: "One album from everyone's phones.", budget: "Plan food and shopping within your budget, and track what you spend. Only you see this.", safety: "What the policy gate allowed and blocked.", activity: "Everything Uncle Gus has done, newest first."};
   const kids = (PAGES[p] || pageHome)().filter(Boolean);
   if (S.viewer && S.viewer.visitor && (p === "home" || p === "events")) kids.unshift(visitorBanner());
   if (SUB[p]) kids.unshift(h("div", {class: "pagehead"}, h("div", {}, h("h2", {}, NAV[p][1] + (p !== "safety" && p !== "activity" && S.event ? " · " + S.event.name : "")), h("p", {}, SUB[p]))));
@@ -855,7 +853,9 @@ function render() {
 async function load(force) {
   if (!force && page() === "new") return;  // no polling while filling the form
   try {
-    S = await api("/api/state" + (viewEvent ? "?event=" + viewEvent : ""));
+    if (force) { pending++; document.body.classList.add("busy"); }
+    try { S = await api("/api/state" + (viewEvent ? "?event=" + viewEvent : "")); }
+    finally { if (force && --pending <= 0) { pending = 0; document.body.classList.remove("busy"); } }
     lastLoad = Date.now();
     render();
   } catch (e) { $("#livedot").classList.add("off"); $("#livetext").textContent = "Can't reach Gather"; }
