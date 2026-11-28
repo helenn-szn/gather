@@ -27,12 +27,13 @@ from urllib.parse import unquote
 MAX_TEXT = 2500
 PER_RECIPIENT_PER_HOUR = 6
 GROUP_PER_HOUR = 15
-TOTAL_PER_HOUR = 80
+TOTAL_PER_HOUR = 300
 
 
 class Decision:
     def __init__(self, allowed: bool, reason: str, kind: str = "read"):
         self.allowed, self.reason, self.kind = allowed, reason, kind
+        self.addr = kind.split(":", 2)[2] if kind.startswith("write:email:") else ""
 
 
 class Policy:
@@ -42,6 +43,9 @@ class Policy:
         self.inbox = config["inbox"].lower()
         self.emails = {e.strip().lower() for e in config.get("emails", []) if e}
         self.host_code = str(config.get("host_code", "")).upper()
+        # every live event has its own code; older gate.json files have just one
+        self.host_codes = {str(c).upper() for c in config.get("host_codes", []) if c} | (
+            {self.host_code} if self.host_code else set())
         self.groups = set(config.get("groups", []))
         self.fetch_message = fetch_message
         self.sent = defaultdict(deque)  # recipient -> send times
@@ -74,7 +78,7 @@ class Policy:
             text = msg.get("text", "")
             if msg.get("chat", {}).get("type") in ("group", "supergroup") and text.startswith("/connect"):
                 parts = text.split(maxsplit=1)
-                if self.host_code and len(parts) > 1 and parts[1].strip().upper() == self.host_code:
+                if len(parts) > 1 and parts[1].strip().upper() in self.host_codes:
                     self.groups.add(str(msg["chat"]["id"]))
 
     # ---------- the decision ----------

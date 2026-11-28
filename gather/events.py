@@ -1,10 +1,13 @@
 """Creating and launching events from the host dashboard.
 
-Flow: create (draft) -> add guests -> launch. Launching makes the event the
-one Uncle Gus works on, tells the policy gate the new guest list, and sends
-the invitations in the background.
+Flow: create (draft) -> add guests -> launch. Launching makes the event live
+(Uncle Gus looks after every live event at once), tells the policy gate the
+new guest lists, and sends the invitations in the background.
 
-Only the host's dashboard (protected by the dashboard key) calls these.
+Each event belongs to a host: 0 is the Sprite's owner, others signed up on
+the public page and have limits (see VISITOR_LIMITS).
+
+Only the dashboard (each host with their own private key) calls these.
 Uncle Gus's AI has no way to call them, so a tricked agent can't add
 someone to the guest list.
 """
@@ -24,6 +27,34 @@ TEXT_LIMITS = {"name": 80, "time": 60, "location": 120, "address": 200, "details
 
 class FormError(ValueError):
     pass
+
+
+# Hosts who signed up on the public page get real emails sent for them, so
+# keep their use small. The Sprite owner (host 0) has no limits.
+def _env_int(name: str, default: int) -> int:
+    import os
+    try:
+        return max(1, int(os.environ.get(name, default)))
+    except ValueError:
+        return default
+
+
+# Change these in .env: VISITOR_EVENTS, VISITOR_GUESTS, VISITOR_LAUNCHES_PER_DAY
+VISITOR_LIMITS = {"events": _env_int("VISITOR_EVENTS", 10), "guests": _env_int("VISITOR_GUESTS", 30),
+                  "launches_per_day": _env_int("VISITOR_LAUNCHES_PER_DAY", 10)}
+
+
+def visitor_launches_today_limit() -> int:
+    """All visitors together, per day (env VISITOR_DAILY_LAUNCHES)."""
+    return _env_int("VISITOR_DAILY_LAUNCHES", 100)
+
+
+def _new_host_code() -> str:
+    used = {str(e.get("host_code", "")).upper() for e in store.list_events()}
+    while True:
+        code = secrets.token_hex(3).upper()
+        if code not in used:
+            return code
 
 
 def _clean(form: dict, key: str) -> str:
@@ -72,13 +103,21 @@ def event_data(form: dict, old: dict | None = None) -> dict:
     food = str(form.get("food") or "").strip()
     data["food"] = food if food in ("home", "out", "catered") else data.get("food", "home")
     data.setdefault("status", "draft")
-    data.setdefault("host_code", secrets.token_hex(3).upper())
+    if not data.get("host_code"):
+        data["host_code"] = _new_host_code()
     return data
 
 
-def create(form: dict) -> int:
-    event_id = store.create_event(event_data(form))
-    store.activity("info", f"Draft event created: {form.get('name')}")
+def create(form: dict, owner: int = 0, default_host_name: str | None = None) -> int:
+    if owner and len(store.list_events(owner)) >= VISITOR_LIMITS["events"]:
+        raise FormError(f"You can have up to {VISITOR_LIMITS['events']} events on this demo.")
+    if default_host_name and not str(form.get("host_name") or "").strip():
+        form = {**form, "host_name": default_host_name}
+    data = event_data(form)
+    data["owner"] = owner
+    event_id = store.create_event(data)
+    with store.for_event(event_id):
+        store.activity("info", f"Draft event created: {form.get('name')}")
     return event_id
 
 
@@ -92,8 +131,14 @@ def update(event_id: int, form: dict) -> None:
 
 def add_guests(event_id: int, rows: list[dict]) -> list[str]:
     """Add guests; each row is {name, email?}. Returns problems, if any."""
-    problems, have = [], {g["email"] for g in store.guests(event_id) if g["email"]}
+    current = store.guests(event_id)
+    problems, have = [], {g["email"] for g in current if g["email"]}
+    event = store.event_by_id(event_id) or {}
+    room = VISITOR_LIMITS["guests"] - len(current) if store.owner_of(event) else 200
     for row in rows[:200]:
+        if room <= 0:
+            problems.append(f"This demo allows up to {VISITOR_LIMITS['guests']} guests per event.")
+            break
         name = str(row.get("name") or "").strip()[:60]
         email = str(row.get("email") or "").strip().lower()[:120]
         if not name:
@@ -107,6 +152,7 @@ def add_guests(event_id: int, rows: list[dict]) -> list[str]:
             continue
         store.add_guest(event_id, name, email or None)
         have.add(email)
+        room -= 1
     return problems
 
 
@@ -124,8 +170,8 @@ def iso_of(event: dict) -> str:
 
 def status_of(event: dict, guests: list[dict]) -> str:
     """draft / live / done, for the events list."""
-    if event.get("status") == "done":
-        return "done"
+    if event.get("status") in ("done", "paused"):
+        return event["status"]
     try:
         if dt.date.fromisoformat(iso_of(event)) < dt.date.today():
             return "done"
@@ -136,15 +182,35 @@ def status_of(event: dict, guests: list[dict]) -> str:
     return "draft"
 
 
-def sync_gate(event: dict) -> str | None:
+def gate_policy_body(extra: dict | None = None) -> dict:
+    """Everything the gate needs: every live event's guest emails (with the
+    event's theme for the email header) and every live event's group code."""
+    evs = {e["id"]: e for e in store.live_events()}
+    if extra:
+        evs[extra["id"]] = extra
+    themes_by_email, codes = {}, []
+    for ev in evs.values():
+        if ev.get("host_code"):
+            codes.append(str(ev["host_code"]).upper())
+        for g in store.guests(ev["id"]):
+            if g["email"]:
+                themes_by_email.setdefault(g["email"], ev.get("type") or "dinner")
+    newest = max(evs.values(), key=lambda e: e.get("launched_at") or 0) if evs else {}
+    return {"emails": sorted(themes_by_email), "themes": themes_by_email,
+            "host_codes": sorted(set(codes)),
+            # older gates only read these two:
+            "host_code": newest.get("host_code", ""), "theme": newest.get("type") or "dinner",
+            "event": f"{len(evs)} live event(s)", "nonce": secrets.token_hex(8)}
+
+
+def sync_gate(event: dict | None = None) -> str | None:
     """Tell the policy gate who may get email now. Returns an error, or None."""
     if not config.gate_url():
         return None
     import requests
     from . import gate_sign
-    emails = sorted({g["email"] for g in store.guests(event["id"]) if g["email"]})
-    body = json.dumps({"emails": emails, "host_code": event.get("host_code", ""),
-                       "event": event.get("name", ""), "nonce": secrets.token_hex(8)}).encode()
+    payload = gate_policy_body(event)
+    body = json.dumps(payload).encode()
     try:
         r = requests.post(config.gate_url() + "/policy", data=body, timeout=15,
                           headers=gate_sign.sign(config.gate_secret(), body))
@@ -152,44 +218,79 @@ def sync_gate(event: dict) -> str | None:
             return f"gate answered {r.status_code}: {r.text[:200]}"
     except Exception as exc:
         return f"gate unreachable: {exc}"
-    store.activity("gate", f"Policy gate now allows {len(emails)} guest email(s) for {event.get('name')}")
+    with store.for_event(event["id"] if event else None):
+        n = len(store.guests(event["id"])) if event else 0
+        store.activity("gate", f"Policy gate updated: {n} guest(s) of {event.get('name')} can get email"
+                       if event else f"Policy gate updated: {len(payload['emails'])} guest email(s)")
+    return None
+
+
+def _visitor_launch_check(event: dict) -> str | None:
+    owner = store.owner_of(event)
+    if not owner:
+        return None
+    day = time.time() - 86400
+    mine = [e for e in store.list_events(owner) if (e.get("launched_at") or 0) > day]
+    if len(mine) >= VISITOR_LIMITS["launches_per_day"]:
+        return f"You can launch {VISITOR_LIMITS['launches_per_day']} events a day on this demo."
+    everyone = [e for e in store.list_events() if store.owner_of(e) and (e.get("launched_at") or 0) > day]
+    if len(everyone) >= visitor_launches_today_limit():
+        return "Uncle Gus has hosted a lot of demo events today. Please try again tomorrow."
     return None
 
 
 def launch(event_id: int) -> str | None:
-    """Make this the active event, update the gate, send invitations. Returns an error or None."""
+    """Make this event live, update the gate, send invitations. Returns an error or None."""
     event = store.event_by_id(event_id)
     if not event:
         return "No such event."
     if not store.guests(event_id):
         return "Add at least one guest first."
+    if event.get("status") != "live":
+        err = _visitor_launch_check(event)
+        if err:
+            return err
     err = sync_gate(event)
     if err:
         return f"Couldn't update the policy gate ({err}). Nothing was sent."
     store.update_event(event_id, status="live", launched_at=time.time())
     store.set_active_event(event_id)
-    store.activity("info", f"Launched {event.get('name')}: Uncle Gus is sending the invitations")
+    with store.for_event(event_id):
+        store.activity("info", f"Launched {event.get('name')}: Uncle Gus is sending the invitations")
 
     def send():
         from . import agent
         try:
-            agent.invite_all()
+            agent.invite_all(event_id)
         except Exception as exc:
-            store.activity("info", f"Sending invitations failed: {exc}")
+            with store.for_event(event_id):
+                store.activity("info", f"Sending invitations failed: {exc}")
     threading.Thread(target=send, daemon=True).start()
     return None
 
 
 def switch(event_id: int) -> str | None:
-    """Point Uncle Gus at another (already launched) event."""
+    """Resume a paused event (Gus looks after every live event at once)."""
     event = store.event_by_id(event_id)
     if not event:
         return "No such event."
     if status_of(event, store.guests(event_id)) == "draft":
         return "Launch this event first."
-    err = sync_gate(event)
+    store.update_event(event_id, status="live")
+    err = sync_gate(store.event_by_id(event_id))
     if err:
+        store.update_event(event_id, status=event.get("status"))
         return f"Couldn't update the policy gate ({err})."
     store.set_active_event(event_id)
-    store.activity("info", f"Uncle Gus is now looking after {event.get('name')}")
+    with store.for_event(event_id):
+        store.activity("info", f"Uncle Gus is looking after {event.get('name')} again")
     return None
+
+
+def pause(event_id: int) -> str | None:
+    """Stop Gus working on an event (used by scripts/visitors.py to stop abuse)."""
+    event = store.event_by_id(event_id)
+    if not event:
+        return "No such event."
+    store.update_event(event_id, status="paused")
+    return sync_gate()

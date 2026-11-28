@@ -30,11 +30,16 @@ def telegram_link(guest: dict) -> str | None:
 
 
 # ---------- invitations ----------
-def invite_all() -> None:
-    event = store.current_event()
+def invite_all(event_id: int | None = None) -> None:
+    event = store.event_by_id(event_id) if event_id else store.current_event()
     if not event:
         print("No event yet. Run: python3 -m scripts.setup_event event.json")
         return
+    with store.for_event(event["id"]):
+        _invite_all(event)
+
+
+def _invite_all(event: dict) -> None:
     for guest in store.guests(event["id"]):
         if guest["status"] != "new":
             continue
@@ -73,55 +78,131 @@ def _reply(guest: dict, msg: IncomingMessage, event: dict) -> None:
         groups.share_link(event, now)  # just confirmed: send their group link
 
 
-def process_email(event: dict) -> None:
+def _event_for_email(msg: IncomingMessage, live: list[dict]):
+    """Which live event (and guest) an email belongs to."""
+    found = [(ev, g) for ev in live if (g := store.guest_by_email(ev["id"], msg.sender_id))]
+    if len(found) <= 1:
+        return found[0] if found else (None, None)
+    by_thread = store.get_kv(f"thread:{msg.thread_id}") if msg.thread_id else None
+    for ev, g in found:
+        if by_thread and str(ev["id"]) == by_thread:
+            return ev, g
+    subject = (msg.subject or "").lower()
+    for ev, g in found:
+        if ev.get("name") and ev["name"].lower() in subject:
+            return ev, g
+    return max(found, key=lambda p: p[1]["last_outbound_at"] or 0)
+
+
+def process_email(live: list[dict]) -> None:
+    if isinstance(live, dict):
+        live = [live]
     for msg in email.fetch_new(list(store.seen_ids("email"))):
         store.mark_seen("email", msg.reply_ref)
-        guest = store.guest_by_email(event["id"], msg.sender_id)
+        event, guest = _event_for_email(msg, live)
         if not guest:
-            # Not on the guest list: never answer (this also ignores newsletters,
+            # Not on any guest list: never answer (this also ignores newsletters,
             # welcome emails and anyone trying to talk Gus into things).
             store.activity("ignored", f"Ignored email from {msg.sender_id} (not on the guest list)")
             continue
-        saved = photos.save_email_photos(event, guest, msg.reply_ref, msg.attachments) if msg.attachments else 0
-        if saved and len(msg.text.strip()) < 40:
-            # Just photos (maybe "here you go!"): say thanks without bothering the model.
-            outbox.send_to_guest(guest["id"], f"Got {saved} photo{'s' if saved > 1 else ''}, thank you! "
-                                 "They're in the album now.\n\nUncle Gus", reply_ref=msg.reply_ref,
-                                 channel="email", kind="photos")
-            store.update_guest(guest["id"], last_inbound_at=time.time())
-            continue
-        _reply(guest, msg, event)
+        with store.for_event(event["id"]):
+            _handle_email(event, guest, msg)
 
 
-def process_telegram(event: dict, wait_seconds: int) -> None:
+def _handle_email(event: dict, guest: dict, msg: IncomingMessage) -> None:
+    saved = photos.save_email_photos(event, guest, msg.reply_ref, msg.attachments) if msg.attachments else 0
+    if saved and len(msg.text.strip()) < 40:
+        # Just photos (maybe "here you go!"): say thanks without bothering the model.
+        outbox.send_to_guest(guest["id"], f"Got {saved} photo{'s' if saved > 1 else ''}, thank you! "
+                             "They're in the album now.\n\nUncle Gus", reply_ref=msg.reply_ref,
+                             channel="email", kind="photos")
+        store.update_guest(guest["id"], last_inbound_at=time.time())
+        return
+    _reply(guest, msg, event)
+
+
+def _event_for_group(chat_id, live: list[dict]):
+    for ev in live:
+        info = groups.group(ev)
+        if info and info["chat_id"] == str(chat_id):
+            return ev
+    return None
+
+
+def _event_for_private(chat_id, live: list[dict]):
+    found = [(ev, g) for ev in live if (g := store.guest_by_telegram(ev["id"], str(chat_id)))]
+    if not found:
+        return None, None
+    return max(found, key=lambda p: max(p[1]["last_outbound_at"] or 0, p[1]["last_inbound_at"] or 0))
+
+
+def process_telegram(live: list[dict], wait_seconds: int) -> None:
+    if isinstance(live, dict):
+        live = [live]
     offset = int(store.get_kv("telegram_offset", "0"))
     updates, offset = telegram.fetch_updates(offset, wait_seconds=wait_seconds)
     store.set_kv("telegram_offset", str(offset))
     for u in updates:
         try:
-            if "chat_join_request" in u:
-                groups.handle_join_request(event, u["chat_join_request"])
-            elif "my_chat_member" in u:
-                m = u["my_chat_member"]
-                if m["chat"].get("type") in ("group", "supergroup") and \
-                        m.get("new_chat_member", {}).get("status") in ("member", "administrator"):
-                    groups.handle_bot_added(event, m["chat"])
-            elif "message" in u:
-                msg = u["message"]
-                if msg.get("photo"):
-                    _telegram_photo(event, msg)
-                    continue
-                if msg["chat"].get("type") in ("group", "supergroup"):
-                    text = msg.get("text", "")
-                    if text.startswith("/connect"):
-                        parts = text.split(maxsplit=1)
-                        groups.connect(event, msg["chat"], parts[1] if len(parts) > 1 else "")
-                    elif text:
-                        groups.handle_group_message(event, msg)
-                elif msg.get("text"):
-                    _private_telegram(event, telegram.as_incoming(msg))
+            _telegram_update(u, live)
         except Exception as exc:  # one bad update must not stop the rest
             store.activity("info", f"Telegram update failed: {exc}")
+
+
+def _telegram_update(u: dict, live: list[dict]) -> None:
+    if "chat_join_request" in u:
+        ev = _event_for_group(u["chat_join_request"]["chat"]["id"], live)
+        if ev:
+            with store.for_event(ev["id"]):
+                groups.handle_join_request(ev, u["chat_join_request"])
+    elif "my_chat_member" in u:
+        m = u["my_chat_member"]
+        if m["chat"].get("type") in ("group", "supergroup") and \
+                m.get("new_chat_member", {}).get("status") in ("member", "administrator"):
+            groups.handle_bot_added(_event_for_group(m["chat"]["id"], live), m["chat"])
+    elif "message" in u:
+        msg = u["message"]
+        in_group = msg["chat"].get("type") in ("group", "supergroup")
+        text = msg.get("text", "")
+        if in_group and text.startswith("/connect"):
+            parts = text.split(maxsplit=1)
+            code = parts[1].strip().upper() if len(parts) > 1 else ""
+            ev = next((e for e in live if code and str(e.get("host_code", "")).upper() == code), None)
+            with store.for_event(ev["id"] if ev else None):
+                groups.connect(ev, msg["chat"], code)
+            return
+        if in_group:
+            ev = _event_for_group(msg["chat"]["id"], live)
+            if not ev:
+                return
+            with store.for_event(ev["id"]):
+                if msg.get("photo"):
+                    _telegram_photo(ev, msg)
+                elif text:
+                    groups.handle_group_message(ev, msg)
+            return
+        if msg.get("photo"):
+            ev, guest = _event_for_private(msg["chat"]["id"], live)
+            if not ev:
+                store.activity("ignored", "Ignored a Telegram photo from someone who isn't a linked guest")
+                return
+            with store.for_event(ev["id"]):
+                _telegram_photo(ev, msg)
+            return
+        if text:
+            incoming = telegram.as_incoming(msg)
+            ev = None
+            if text.startswith("/start"):
+                parts = text.split(maxsplit=1)
+                g = store.guest_anywhere(parts[1]) if len(parts) > 1 else None
+                ev = next((e for e in live if g and e["id"] == g["event_id"]), None)
+            if not ev:
+                ev, _ = _event_for_private(msg["chat"]["id"], live)
+            if not ev:
+                _private_telegram(None, incoming)
+                return
+            with store.for_event(ev["id"]):
+                _private_telegram(ev, incoming)
 
 
 def _telegram_photo(event: dict, msg: dict) -> None:
@@ -142,12 +223,12 @@ def _telegram_photo(event: dict, msg: dict) -> None:
                          else "It's saved for the album.") + "\n\nUncle Gus", channel="telegram", kind="photos")
 
 
-def _private_telegram(event: dict, msg: IncomingMessage) -> None:
-    guest = store.guest_by_telegram(event["id"], msg.sender_id)
+def _private_telegram(event: dict | None, msg: IncomingMessage) -> None:
+    guest = store.guest_by_telegram(event["id"], msg.sender_id) if event else None
     if msg.text.startswith("/start"):
         parts = msg.text.split(maxsplit=1)
         code = parts[1] if len(parts) > 1 else ""
-        linked = store.guest_by_code(event["id"], code) if code else None
+        linked = store.guest_by_code(event["id"], code) if code and event else None
         if linked:
             store.update_guest(linked["id"], telegram_chat_id=msg.sender_id,
                                preferred_channel="telegram",
@@ -200,13 +281,20 @@ def run_followups(event: dict) -> None:
 
 # ---------- loop ----------
 def tick(telegram_wait: int = 0) -> None:
-    event = store.current_event()
-    if not event:
+    live = store.live_events()
+    if not live:
         return
-    for name, step in (("email", lambda: process_email(event)),
-                       ("telegram", lambda: process_telegram(event, telegram_wait)),
-                       ("follow-ups", lambda: run_followups(event))):
+    steps = [("email", lambda: process_email(live)),
+             ("telegram", lambda: process_telegram(live, telegram_wait))]
+    for ev in live:
+        steps.append((f"follow-ups for {ev.get('name')}", lambda ev=ev: _followups_for(ev)))
+    for name, step in steps:
         try:
             step()
         except Exception as exc:  # one failing channel must not stop the others
             store.activity("info", f"{name} check failed: {exc}")
+
+
+def _followups_for(event: dict) -> None:
+    with store.for_event(event["id"]):
+        run_followups(event)

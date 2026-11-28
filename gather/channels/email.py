@@ -31,18 +31,29 @@ def _blocked(exc: Exception) -> bool:
     return "403" in text or "not supported" in text
 
 
-def send(to: str, subject: str, text: str) -> dict:
+def _html(text: str, theme_type: str | None = None) -> dict:
+    """Without a policy gate, build the branded HTML here (the gate does it otherwise)."""
+    if config.agentmail_base().startswith("gate:"):
+        return {}
+    from .. import email_html, themes
+    import os
+    base = os.environ.get("PUBLIC_URL", "").rstrip("/")
+    theme = themes.get(theme_type)["key"]
+    return {"html": email_html.render(text, f"{base}/uncle-gus-{theme}.png" if base.startswith("https://") else "", theme)}
+
+
+def send(to: str, subject: str, text: str, theme: str | None = None) -> dict:
     """Send a new email. Returns {message_id, thread_id}."""
     return gateway.call("POST", config.agentmail_base(), _inbox_path("/send"),
-                        body={"to": to, "subject": subject, "text": text})
+                        body={"to": to, "subject": subject, "text": text, **_html(text, theme)})
 
 
-def reply(message_id: str, text: str) -> dict:
+def reply(message_id: str, text: str, theme: str | None = None) -> dict:
     """Reply in-thread; fall back to a new 'Re:' email if replying is blocked."""
     try:
         return gateway.call("POST", config.agentmail_base(),
                             _inbox_path(f"/{gateway.quote(message_id)}/reply"),
-                            body={"text": text})
+                            body={"text": text, **_html(text, theme)})
     except gateway.GatewayError as exc:
         if not _blocked(exc) or message_id not in _SEEN_META:
             raise
@@ -50,7 +61,7 @@ def reply(message_id: str, text: str) -> dict:
         if not subject.lower().startswith("re:"):
             subject = f"Re: {subject}"
         print("(reply endpoint blocked by connector; sending a new 'Re:' email instead)")
-        return send(to, subject, text)
+        return send(to, subject, text, theme)
 
 
 def _address(raw) -> str:
@@ -106,6 +117,8 @@ def fetch_new(seen_ids: list[str], limit: int = 25) -> list[IncomingMessage]:
             sender_name=_name(item.get("from")),
             text=get_full_text(mid, item.get("preview") or "", full),
             reply_ref=mid,
+            thread_id=item.get("thread_id") or "",
+            subject=item.get("subject") or "",
             attachments=[a for a in ((full or {}).get("attachments") or item.get("attachments") or [])
                          if isinstance(a, dict)],
         ))

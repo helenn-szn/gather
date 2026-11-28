@@ -46,7 +46,9 @@ def main() -> None:
     data["event"].setdefault("type", "dinner")
     # for /connect in a Telegram group; reuse the host's own if event.json has one (the gate needs it too)
     data["event"]["host_code"] = str(data["event"].get("host_code") or secrets.token_hex(3)).upper()
+    data["event"]["status"] = "live"  # Gus starts looking after it right away
     event_id = store.create_event(data["event"])
+    store.set_active_event(event_id)
     for g in data["guests"]:
         store.add_guest(event_id, g["name"], g.get("email"))
     store.activity("info", f"Event created: {data['event'].get('name')} "

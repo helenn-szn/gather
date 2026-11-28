@@ -40,6 +40,14 @@ def guest_key(guest: dict) -> str | None:
     return None
 
 
+def _ns(event: dict) -> str:
+    """Each host's memories live in their own namespace, so one host never
+    sees what Gus learned about another host's guests."""
+    ns = config.pinecone_namespace()
+    owner = int(event.get("owner") or 0)
+    return ns if not owner else f"{ns}-host{owner}"
+
+
 def _records_mode() -> bool:
     return bool(config.pinecone_index())
 
@@ -77,7 +85,7 @@ def remember(event: dict, guest: dict, note: str, kind: str = "reply") -> None:
         "kind": kind,
         "created_at": int(time.time()),
     }
-    ns = config.pinecone_namespace()
+    ns = _ns(event)
     try:
         if _records_mode():
             _post(f"/records/namespaces/{ns}/upsert", [doc], ndjson=True)
@@ -95,7 +103,7 @@ def recall(event: dict, guest: dict, about: str, k: int = 3) -> list[str]:
         return []
     field = config.pinecone_text_field()
     flt = {"$and": [{"guest_key": {"$eq": key}}, {"event_id": {"$ne": str(event["id"])}}]}
-    ns = config.pinecone_namespace()
+    ns = _ns(event)
     try:
         if _records_mode():
             data = _post(f"/records/namespaces/{ns}/search", {

@@ -137,14 +137,38 @@ textarea.i{min-height:88px;resize:vertical}
 .pagehead{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap}
 .pagehead h2{font-size:24px;font-weight:600;letter-spacing:-.025em}
 .pagehead p{margin:4px 0 0;color:var(--muted);font-size:13.5px}
-@media (max-width:900px){.app{flex-direction:column}aside{position:static;height:auto;flex:none;flex-direction:row;flex-wrap:wrap;align-items:center;padding:10px}
-  .logo{padding:4px 8px}.sec,.guscard{display:none}.nav .lbl{display:none}.main{margin:0;border-radius:0}
-  header.top{position:static;height:auto;padding:12px 16px;flex-wrap:wrap}.content{padding:18px}.me div{display:none}}
+.mbar,.scrim{display:none}
+.burger{width:42px;height:42px;border-radius:10px;border:1px solid var(--line);background:#fff;display:grid;place-items:center;color:var(--ink);cursor:pointer}
+.drawertop:empty{display:none}
+@media (max-width:900px){.app{flex-direction:column}
+  .mbar{display:flex;position:sticky;top:0;z-index:30;align-items:center;justify-content:space-between;padding:10px 16px;background:rgba(246,246,247,.92);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+  .mbar .logo{padding:0}
+  aside{position:fixed;top:0;right:0;bottom:0;width:min(320px,86vw);height:100%;z-index:40;background:#fff;overflow-y:auto;
+    transform:translateX(105%);transition:transform .22s ease;padding:16px 14px 20px;box-shadow:-12px 0 32px rgba(16,16,20,.12)}
+  aside > .logo{display:none}
+  body.menu-open aside{transform:none}
+  body.menu-open .scrim{display:block;position:fixed;inset:0;background:rgba(16,16,20,.32);z-index:35}
+  body.menu-open{overflow:hidden}
+  .drawertop{display:flex;flex-direction:column;gap:12px;padding:4px 6px 16px;margin-bottom:4px;border-bottom:1px solid var(--line)}
+  .drawertop .right{display:flex;flex-direction:column;align-items:stretch;gap:12px;margin:0}
+  .drawertop .evpick{max-width:none;width:100%;padding:10px 12px;font-size:14px}
+  .drawertop .btn{justify-content:center;padding:11px 14px}
+  .drawertop .me{order:-1;border-left:0;padding-left:0;margin:0 0 2px}.drawertop .me .av{margin-left:0}
+  .nav{padding:11px 10px;font-size:15px}
+  .guscard{margin-top:18px}
+  .main{margin:0;border-radius:0;box-shadow:none}
+  header.top{position:static;height:auto;padding:14px 18px}.content{padding:18px}}
 </style>
 </head>
 <body>
 <div class="app">
-  <aside>
+  <div class="mbar">
+    <div class="logo"><span id="mring"></span><span>gather</span></div>
+    <button class="burger" id="burger" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="side"></button>
+  </div>
+  <div class="scrim" id="scrim"></div>
+  <aside id="side">
+    <div class="drawertop" id="drawertop"></div>
     <div class="logo"><span id="ringlogo"></span><span>gather</span></div>
     <div class="sec">Main menu</div>
     <a class="nav" href="#home" data-p="home"></a>
@@ -216,7 +240,7 @@ const P = {
  play:'<path d="M7 4l13 8-13 8z"/>',
  gift:'<rect x="3" y="8" width="18" height="13" rx="1.5"/><path d="M3 12h18M12 8v13M12 8c-1.5-3-5-4-5-1.5S10 8 12 8zM12 8c1.5-3 5-4 5-1.5S14 8 12 8z"/>',
  clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
- clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+ lock:'<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
  wallet:'<rect x="3" y="6" width="18" height="14" rx="2"/><path d="M3 10h18M16 15h2"/><path d="M6 6l9-3 2 3"/>',
  trash:'<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',
  image:'<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 9"/>',
@@ -255,7 +279,7 @@ function thumb(key, size = 52) {
 
 // ---------- helpers ----------
 const STATUS = {attending: "Coming", invited: "Invited", new: "Not invited yet", maybe: "Maybe", declined: "Can't make it"};
-const EVSTATUS = {live: ["Invites out", "send"], draft: ["Draft", "edit"], done: ["Finished", "check"]};
+const EVSTATUS = {live: ["Invites out", "send"], draft: ["Draft", "edit"], done: ["Finished", "check"], paused: ["Paused", "clock"]};
 function ago(t) { if (!t) return ""; const s = Math.max(0, S.now - t);
   if (s < 60) return "just now"; if (s < 3600) return Math.round(s / 60) + "m ago"; if (s < 86400) return Math.round(s / 3600) + "h ago"; return Math.round(s / 86400) + "d ago"; }
 function plural(n, one, many) { return `${n} ${n === 1 ? one : (many || one + "s")}`; }
@@ -279,11 +303,39 @@ const NAV = {home: ["home", "Home"], events: ["cal", "Events"], guests: ["users"
              group: ["chat", "Group"], safety: ["shield", "Safety"], activity: ["list", "Activity"],
              santa: ["gift", "Secret Santa"], cooking: ["clock", "Cooking plan"], budget: ["wallet", "Budget"], photos: ["image", "Photos"]};
 function setupShell() {
+  const ring = () => svg(`<svg width="28" height="28" viewBox="-4 -4 72 72" role="img" aria-label="Gather"><path d="${RING}" fill="#E8630F" stroke="#E8630F" stroke-width="3" stroke-linejoin="round"/><circle cx="32" cy="32" r="8.5" fill="#fff"/><circle cx="32" cy="32" r="5" fill="#5F6F52"/></svg>`);
+  $("#mring").replaceWith(ring());
+  $("#burger").append(svg('<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>'));
+  $("#burger").addEventListener("click", () => menu(!document.body.classList.contains("menu-open")));
+  $("#scrim").addEventListener("click", () => menu(false));
+  document.addEventListener("keydown", e => { if (e.key === "Escape") menu(false); });
+  $("#side").addEventListener("click", e => { if (e.target.closest("a")) menu(false); });
+  $("#evpick").addEventListener("change", () => menu(false));
+  const mq = matchMedia("(max-width:900px)");
+  const place = () => { const r = document.querySelector(".right"); (mq.matches ? $("#drawertop") : $("header.top")).append(r); if (!mq.matches) menu(false); };
+  mq.addEventListener("change", place); place();
   $("#ringlogo").replaceWith(svg(`<svg width="28" height="28" viewBox="-4 -4 72 72" role="img" aria-label="Gather"><path d="${RING}" fill="#E8630F" stroke="#E8630F" stroke-width="3" stroke-linejoin="round"/><circle cx="32" cy="32" r="8.5" fill="#fff"/><circle cx="32" cy="32" r="5" fill="#5F6F52"/></svg>`));
   document.querySelectorAll(".nav").forEach(a => { const [i, l] = NAV[a.dataset.p]; a.append(ic(i), h("span", {class: "lbl"}, l)); });
   $("#newbtn").append(ic("plus", 15), "New event");
   $("#evpick").addEventListener("change", e => { viewEvent = e.target.value === "active" ? null : +e.target.value; load(true); });
 }
+function menu(open) {
+  document.body.classList.toggle("menu-open", open);
+  $("#burger").setAttribute("aria-expanded", open ? "true" : "false");
+  $("#burger").setAttribute("aria-label", open ? "Close menu" : "Open menu");
+}
+// ---------- remembering visitors on this device ----------
+const LS = {get: k => { try { return localStorage.getItem(k); } catch (e) { return null; } },
+            set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} },
+            del: k => { try { localStorage.removeItem(k); } catch (e) {} }};
+const ME = "gather:" + KEY.slice(-10) + ":";
+if (KEY.startsWith("g-")) LS.set("gather-key", KEY);
+function saveWiz() {
+  if (!wiz) return;
+  if (!wiz.id) LS.set(ME + "draft", JSON.stringify(wiz.form));
+  else LS.set(ME + "step:" + wiz.id, String(wiz.step));
+}
+document.addEventListener("input", () => { if (wiz) saveWiz(); });
 function page() { return (location.hash || "#home").slice(1).split("/")[0] || "home"; }
 function applyTheme() {
   const t = S.theme || {colors: {primary: "#5F6F52", accent: "#C4661F"}};
@@ -300,12 +352,12 @@ function renderShell() {
   });
   $("#title").replaceChildren("Gather  /  ", h("b", {}, p === "new" ? "New event" : NAV[p] ? NAV[p][1] : "Home"));
   $("#hostname").textContent = S.host_name || "Host"; $("#avatar").textContent = (S.host_name || "H")[0].toUpperCase();
-  const pick = $("#evpick"); pick.replaceChildren(h("option", {value: "active"}, "Gus's current event"));
+  const pick = $("#evpick"); pick.replaceChildren(h("option", {value: "active"}, "Latest live event"));
   S.events.forEach(e => pick.append(h("option", {value: e.id}, `${e.name}${e.status === "draft" ? " (draft)" : ""}`)));
   pick.value = viewEvent ? String(viewEvent) : "active";
-  const active = S.events.find(e => e.active);
+  const live = S.events.filter(e => e.active), active = S.events.find(e => e.id === S.active_id) || live[0];
   $("#sidegus").replaceChildren(themeGus(active ? active.type : "dinner", 28, "#fff"));
-  $("#sidetext").textContent = active ? `Looking after ${active.name}. ${S.activity.filter(a => S.now - a.created_at < 86400 && ["answer","reply","invite","followup","follow-up"].includes(a.kind)).length} messages handled today.` : "No event yet. Create one to get started.";
+  $("#sidetext").textContent = active ? `Looking after ${live.length > 1 ? live.length + " events" : active.name}. ${S.activity.filter(a => S.now - a.created_at < 86400 && ["answer","reply","invite","followup","follow-up"].includes(a.kind)).length} messages handled today.` : "No event yet. Create one to get started.";
   const g = S.gate; const ok = !g || !g.error;
   $("#livedot").classList.toggle("off", !ok); $("#livetext").textContent = ok ? "Uncle Gus is on duty" : "Gate unreachable";
 }
@@ -320,9 +372,9 @@ function viewingBanner() {
   if (!S.event || S.event.active) return null;
   const draft = S.event.status === "draft";
   return h("div", {class: "banner"}, ic("eye"), h("span", {style: "flex:1"},
-    draft ? `"${S.event.name}" is a draft. Uncle Gus hasn't sent anything yet.` : `You're looking at "${S.event.name}". Uncle Gus is working on another event.`),
+    draft ? `"${S.event.name}" is a draft. Uncle Gus hasn't sent anything yet.` : S.event.status === "paused" ? `"${S.event.name}" is paused. Uncle Gus isn't answering its guests.` : `"${S.event.name}" is finished.`),
     draft ? h("a", {class: "btn2", href: "#new/" + S.event.id}, ic("edit", 16), "Continue setup")
-          : h("button", {class: "btn2", onclick: () => switchTo(S.event.id)}, "Make this Gus's event"));
+          : S.event.status === "paused" ? h("button", {class: "btn2", onclick: () => switchTo(S.event.id)}, "Resume") : null);
 }
 function stat(icon, n, label, sub, tint, color) {
   return h("div", {class: "card stat"}, h("span", {class: "ico", style: `background:${tint};color:${color}`}, ic(icon, 22)),
@@ -379,15 +431,15 @@ function pageEvents() {
     const t = S.themes[e.type] || S.themes.dinner, [sl, si] = EVSTATUS[e.status];
     const pct = e.invited ? Math.round(100 * e.coming / e.invited) : 0;
     groupBox.append(h("div", {class: "evrow"}, dateBox(e.date_iso), thumb(e.type, 40),
-      h("div", {class: "nm"}, h("b", {}, e.name, e.active ? h("span", {class: "chip c-live", style: "margin-left:8px;font-size:11px;vertical-align:1px"}, "Gus's event") : null),
+      h("div", {class: "nm"}, h("b", {}, e.name, e.active && e.status !== "done" ? h("span", {class: "chip c-live", style: "margin-left:8px;font-size:11px;vertical-align:1px"}, "Gus is on it") : null),
         h("div", {}, [e.location, e.time].filter(Boolean).join(" · "))),
       h("div", {class: "col"}, h("div", {class: "h"}, "Coming"), h("span", {}, h("span", {class: "ring", style: `background:conic-gradient(${SAFE(t.colors.primary)} 0 ${pct}%, var(--acc-t) ${pct}% 100%)`}), h("b", {}, e.coming), h("span", {style: "color:var(--muted)"}, ` / ${e.invited}`))),
       h("div", {class: "col theme"}, h("div", {class: "h"}, "Theme"), h("span", {style: "font-size:13.5px"}, e.type_label || t.label)),
       h("div", {class: "col st"}, h("div", {class: "h"}, "Status"), chip(sl, "c-" + e.status, si)),
       h("div", {class: "col act"}, h("div", {class: "h"}, "Actions"), h("div", {style: "display:flex;gap:6px"},
-        h("button", {class: "ib", title: "Open", "aria-label": "Open " + e.name, onclick: () => { viewEvent = e.active ? null : e.id; location.hash = "#home"; load(true); }}, ic("eye", 16)),
+        h("button", {class: "ib", title: "Open", "aria-label": "Open " + e.name, onclick: () => { viewEvent = e.id; location.hash = "#home"; load(true); }}, ic("eye", 16)),
         e.status === "draft" ? h("a", {class: "ib", title: "Continue setup", "aria-label": "Continue setting up " + e.name, href: "#new/" + e.id}, ic("edit", 16)) : null,
-        e.status === "live" && !e.active ? h("button", {class: "ib", title: "Make this Gus's event", "aria-label": "Make " + e.name + " Gus's event", onclick: () => switchTo(e.id)}, ic("play", 16)) : null))));
+        e.status === "paused" ? h("button", {class: "ib", title: "Resume", "aria-label": "Resume " + e.name, onclick: () => switchTo(e.id)}, ic("play", 16)) : null))));
   });
   return out;
 }
@@ -453,7 +505,7 @@ function pageGroup() {
   out.push(h("div", {class: "card pad", style: "display:flex;flex-direction:column;gap:12px;max-width:760px"}, h("h2", {}, "Post an update"),
     h("p", {style: "margin:0;color:var(--muted);font-size:14px"}, `Uncle Gus posts it in "${S.group.title}" and pins it.`), ta,
     h("button", {class: "btn", style: "align-self:flex-start", onclick: async e => { if (!ta.value.trim()) return; e.target.disabled = true;
-      try { await api("/api/announce", {text: ta.value}); ta.value = ""; toast("Posted and pinned"); } catch (er) { toast("Couldn't post: " + er.message); } e.target.disabled = false; }}, ic("send", 16), "Post to group")));
+      try { await api("/api/announce", {text: ta.value, event: S.event.id}); ta.value = ""; toast("Posted and pinned"); } catch (er) { toast("Couldn't post: " + er.message); } e.target.disabled = false; }}, ic("send", 16), "Post to group")));
   return out;
 }
 function feed(items) {
@@ -489,6 +541,8 @@ function blankForm() { return {food: "home", type: "dinner", type_label: "", nam
 async function openWizard(id) {
   if (wiz && wiz.id === (id || null) && wiz.loaded) return;
   wiz = {id: id || null, step: id ? 2 : 1, form: blankForm(), guests: [], remembered: null, loaded: true, err: ""};
+  if (!id) { try { const d = JSON.parse(LS.get(ME + "draft") || "null"); if (d) wiz.form = {...wiz.form, ...d}; } catch (e) {} }
+  else { const st = +(LS.get(ME + "step:" + id) || 0); if (st === 2 || st === 3) wiz.step = st; }
   if (id) {
     const st = await api(`/api/state?event=${id}`);
     const e = st.event; if (!e) { location.hash = "#events"; return; }
@@ -534,6 +588,7 @@ async function saveEvent() {
   try { try { wiz.form.timezone = Intl.DateTimeFormat().resolvedOptions().timeZone; } catch (e) {}
     if (wiz.id) await api(`/api/events/${wiz.id}`, wiz.form);
     else wiz.id = (await api("/api/events", wiz.form)).id;
+    LS.del(ME + "draft");
     wiz.err = ""; wiz.step = 2; history.replaceState(null, "", location.search + "#new/" + wiz.id); load(true);
   } catch (e) { wiz.err = e.message; render(); }
 }
@@ -575,7 +630,7 @@ function wizStep3() {
   else mem.append(h("div", {style: "display:flex;flex-direction:column;gap:4px;font-size:14.5px"}, h("b", {}, "Uncle Gus remembers:"),
     wiz.remembered.map(r => h("span", {}, h("b", {}, r.name + ": "), r.notes[0]))));
   const go = h("button", {class: "btn", onclick: async e => { e.target.disabled = true; wiz.err = ""; render();
-    try { await api(`/api/events/${wiz.id}/launch`, {}); toast("Launched! Uncle Gus is sending the invitations."); const id = wiz.id; wiz = null; viewEvent = null; location.hash = "#home"; load(true); }
+    try { await api(`/api/events/${wiz.id}/launch`, {}); toast("Launched! Uncle Gus is sending the invitations."); LS.del(ME + "step:" + wiz.id); const id = wiz.id; wiz = null; viewEvent = id; location.hash = "#home"; load(true); }
     catch (er) { wiz.err = er.message; render(); } }}, ic("send", 16), `Launch and invite ${plural(wiz.guests.length, "guest")}`);
   return [h("div", {}, h("h2", {style: "font-size:24px;letter-spacing:-.025em"}, "Ready to go?"), h("p", {style: "margin:6px 0 0;color:var(--muted)"}, "Launching makes this the event Uncle Gus looks after, tells the policy gate your guest list, and sends the invitations.")),
     h("div", {class: "card", style: "overflow:hidden;display:flex;flex-wrap:wrap"},
@@ -595,10 +650,17 @@ function pageNew() {
 }
 
 // ---------- render loop ----------
+function visitorBanner() {
+  const L = S.viewer.limits;
+  return h("div", {class: "banner", style: "margin-bottom:16px"}, ic("lock"), h("span", {style: "flex:1"},
+    h("b", {}, "This is your own Gather space. "), "The link in your address bar is your private key, so bookmark it. ",
+    `On this demo you can have ${L.events} events with up to ${L.guests} guests each. Only invite people who know you're trying Gather.`),
+    h("button", {class: "btn2", onclick: async () => { try { await navigator.clipboard.writeText(location.origin + "/?key=" + encodeURIComponent(KEY)); toast("Link copied"); } catch (e) { toast("Copy the address bar instead"); } }}, "Copy my link"));
+}
 // ---------- extras ----------
 function needActive() {
-  return S.event && !S.event.active ? h("div", {class: "banner"}, ic("eye"), h("span", {style: "flex:1"}, "This only works for the event Uncle Gus is looking after."),
-    S.event.status === "live" ? h("button", {class: "btn2", onclick: () => switchTo(S.event.id)}, "Make this Gus's event") : null) : null;
+  return S.event && !S.event.active ? h("div", {class: "banner"}, ic("eye"), h("span", {style: "flex:1"}, S.event.status === "paused" ? "This event is paused. Resume it to use this." : "This works once the event is launched."),
+    S.event.status === "paused" ? h("button", {class: "btn2", onclick: () => switchTo(S.event.id)}, "Resume") : null) : null;
 }
 function confirmBtn(label, cls, action) {
   const b = h("button", {class: cls, onclick: async () => { if (!b.dataset.sure) { b.dataset.sure = 1; b.lastChild.textContent = "Click again to confirm"; setTimeout(() => { delete b.dataset.sure; b.lastChild.textContent = label; }, 4000); return; } b.disabled = true; await action(); }}, h("span", {}, label));
@@ -774,6 +836,7 @@ function pagePhotos() {
 const PAGES = {home: pageHome, events: pageEvents, guests: pageGuests, food: pageFood, group: pageGroup, safety: pageSafety, activity: pageActivity, new: pageNew, santa: pageSanta, cooking: pageCooking, budget: pageBudget, photos: pagePhotos};
 function render() {
   if (!S) return;
+  saveWiz();
   applyTheme(); renderShell();
   const p = page(); const el = $("#content");
   const keep = document.activeElement && el.contains(document.activeElement) && ["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement.tagName);
@@ -783,6 +846,7 @@ function render() {
   const SUB = {guests: "Everyone invited, and what they've told Uncle Gus.", food: "Who's bringing what, so the table stays balanced.",
                group: "Your event's Telegram group.", santa: "Names in a hat, handled by Uncle Gus.", photos: "One album from everyone's phones.", cooking: "A timeline that works back from when food hits the table.", budget: "Plan food and shopping within your budget, and track what you spend. Only you see this.", safety: "What the policy gate allowed and blocked.", activity: "Everything Uncle Gus has done, newest first."};
   const kids = (PAGES[p] || pageHome)().filter(Boolean);
+  if (S.viewer && S.viewer.visitor && (p === "home" || p === "events")) kids.unshift(visitorBanner());
   if (SUB[p]) kids.unshift(h("div", {class: "pagehead"}, h("div", {}, h("h2", {}, NAV[p][1] + (p !== "safety" && p !== "activity" && S.event ? " · " + S.event.name : "")), h("p", {}, SUB[p]))));
   el.replaceChildren(...kids);
   if (focusName) { const f = el.querySelector(`[name="${focusName}"]`); if (f) { f.focus(); } }
@@ -797,7 +861,7 @@ async function load(force) {
   } catch (e) { $("#livedot").classList.add("off"); $("#livetext").textContent = "Can't reach Gather"; }
 }
 async function switchTo(id) {
-  try { await api(`/api/events/${id}/switch`, {}); viewEvent = null; toast("Uncle Gus is on it"); load(true); } catch (e) { toast(e.message); }
+  try { await api(`/api/events/${id}/switch`, {}); viewEvent = id; toast("Uncle Gus is on it"); load(true); } catch (e) { toast(e.message); }
 }
 async function route() {
   const [p, arg] = (location.hash || "#home").slice(1).split("/");
@@ -805,7 +869,8 @@ async function route() {
   else wiz = null;
   render();
 }
-window.addEventListener("hashchange", route);
+window.addEventListener("hashchange", () => { LS.set(ME + "last", location.hash); route(); });
+if (!location.hash && LS.get(ME + "last")) history.replaceState(null, "", location.search + LS.get(ME + "last"));  // pick up where you left off
 setupShell();
 load(true).then(route);
 setInterval(() => load(false), 5000);

@@ -166,6 +166,30 @@ sprite url update --auth public      # optional: open it without a Fly login
 Then visit `https://<sprite-url>/?key=<DASHBOARD_KEY>`. The dashboard always
 needs the key, because it shows guest names and emails.
 
+## Let anyone host their own events (public link)
+Put `PUBLIC_SIGNUP=1` in the agent's `.env` and make the Sprite URL public. Anyone who
+opens `https://<sprite-url>/` then sees the start page, types their name and gets their own
+dashboard with a private link (`/?key=g-...`). Uncle Gus looks after every live event at
+once, so your own events keep running next to theirs.
+
+What keeps it safe:
+* Each host only sees their own events, guests, activity, flags and photos. Gus's memory
+  is kept in a separate Pinecone namespace per host.
+* Visitors can have 10 events with 30 guests each, launch 10 events a day, and make 20 food
+  or cooking plans an hour. All visitors together can launch 100 events a day and 300 people
+  can sign up a day (5 per IP address). Change any of these in `.env`: `VISITOR_EVENTS`,
+  `VISITOR_GUESTS`, `VISITOR_LAUNCHES_PER_DAY`, `VISITOR_AI_PER_HOUR`,
+  `VISITOR_DAILY_LAUNCHES`, `SIGNUPS_PER_DAY`.
+* The policy gate still checks every email and Telegram message: only guests of live
+  events, rate limits per recipient and overall.
+* Your own key (`DASHBOARD_KEY`) works as before, with no limits.
+
+See who signed up, and stop an event if someone misuses it:
+```bash
+python3 -m scripts.visitors
+python3 -m scripts.visitors --pause 12
+```
+
 ## Policy gate (second Sprite)
 The agent's own rules are good, but a tricked AI shouldn't be the one enforcing
 them. With the gate on, **only the `gather-gate` Sprite can reach email and
@@ -190,6 +214,16 @@ python3 -m scripts.gate_setup event.json HOSTCODE     # guest list + connect cod
 sprite-env services create gate --cmd "$(which python3)" --args "-m,scripts.run_gate" --dir "$HOME/gather" --http-port 8080
 ```
 Demo the gate from the agent: `python3 -m scripts.try_escape attacker@example.com`
+
+## Start over
+`python3 -m scripts.reset` (on the agent Sprite) clears events, guests and activity, keeps
+a backup, and marks old messages as handled. Then `sprite-env services restart gather`.
+Pinecone memory is kept.
+
+## Uncle Gus's picture in emails
+Emails go out with a branded header showing Uncle Gus dressed for the event. The policy
+gate builds this HTML itself from the checked text (the AI never writes HTML) and serves
+the pictures from `assets/`. On the gate Sprite set `PUBLIC_URL=https://<gate url>` in `.env`.
 
 ## Demo tips
 - Set `FOLLOWUP_AFTER_MINUTES=3` in `.env` and restart the service

@@ -30,8 +30,8 @@ def _bot_username() -> str:
 
 
 # ---------- connecting ----------
-def handle_bot_added(event: dict, chat: dict) -> None:
-    if group(event) and group(event)["chat_id"] == str(chat["id"]):
+def handle_bot_added(event: dict | None, chat: dict) -> None:
+    if event and group(event) and group(event)["chat_id"] == str(chat["id"]):
         return
     telegram.send(chat["id"], "Hello! I'm Uncle Gus. To use this group for your event, make me an "
                   "admin with 'Invite users' permission, then the host sends /connect followed "
@@ -39,12 +39,17 @@ def handle_bot_added(event: dict, chat: dict) -> None:
     store.activity("info", f"Added to Telegram group '{chat.get('title', '')}', waiting for /connect")
 
 
-def connect(event: dict, chat: dict, code: str) -> None:
-    if not code or code.strip().upper() != str(event.get("host_code", "")).upper():
+def connect(event: dict | None, chat: dict, code: str) -> None:
+    """event: the live event whose host code was sent (None if no event has that code)."""
+    if not event or not code or code.strip().upper() != str(event.get("host_code", "")).upper():
         telegram.send(chat["id"], "That code doesn't match. The host's code is shown when the "
                       "event is created, and on the dashboard.")
         store.flag("blocked", f"Wrong /connect code tried in Telegram group '{chat.get('title', '')}'")
         return
+    for other in store.list_events():  # one group per event: free it from an older event
+        o = group(other)
+        if other["id"] != event["id"] and o and o["chat_id"] == str(chat["id"]):
+            store.set_kv(f"group:{other['id']}", "")
     info = {"chat_id": str(chat["id"]), "title": chat.get("title", "Event group"),
             "approved": 0, "declined": 0}
     store.set_kv(f"group:{event['id']}", json.dumps(info))

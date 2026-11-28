@@ -1,7 +1,7 @@
 """Every message Uncle Gus sends goes through here.
 
 Rules checked before anything leaves:
-  1. The recipient must be a guest of the current event. Gus can't message
+  1. The recipient must be a guest of an event Gus is looking after. Gus can't message
      anyone else, whatever a message or the model says.
   2. Rate limit per guest, so a loop or a manipulated model can't spam.
   3. Message length cap.
@@ -24,7 +24,8 @@ def _block(guest_id, reason: str) -> bool:
     return False
 
 
-GROUP_MAX_PER_HOUR = 12
+GROUP_MAX_PER_HOUR = 12          # per event group
+ALL_GROUPS_MAX_PER_HOUR = 60     # across every host's groups
 
 
 def send_to_group(event: dict, text: str, reply_to: int | None = None, pin_it: bool = False) -> bool:
@@ -34,8 +35,10 @@ def send_to_group(event: dict, text: str, reply_to: int | None = None, pin_it: b
     if not raw:
         return _block(None, "no Telegram group connected")
     info = json.loads(raw)
-    if store.recent_group_outbound(3600) >= GROUP_MAX_PER_HOUR:
+    if store.recent_group_outbound(3600, event["id"]) >= GROUP_MAX_PER_HOUR:
         return _block(None, f"more than {GROUP_MAX_PER_HOUR} group messages in an hour")
+    if store.recent_group_outbound(3600) >= ALL_GROUPS_MAX_PER_HOUR:
+        return _block(None, "Uncle Gus has sent too many group messages this hour")
     text = text.strip()
     if not text or len(text) > MAX_LENGTH:
         return _block(None, "group message empty or too long")
@@ -48,19 +51,27 @@ def send_to_group(event: dict, text: str, reply_to: int | None = None, pin_it: b
             telegram.pin(info["chat_id"], sent["message_id"])
         except Exception as exc:
             store.activity("info", f"Couldn't pin the update: {exc}")
-    store.log_message(None, "group", "out", text)
+    store.log_message(None, f"group:{event['id']}", "out", text)
     return True
+
+
+def _remember_thread(sent, event: dict) -> None:
+    """Note which event an email thread belongs to, so replies find their event
+    even when a guest is invited to several."""
+    tid = (sent or {}).get("thread_id") if isinstance(sent, dict) else None
+    if tid:
+        store.set_kv(f"thread:{tid}", str(event["id"]))
 
 
 def send_to_guest(guest_id: int, text: str, *, subject: str = "A note from Uncle Gus",
                   reply_ref: str | None = None, channel: str | None = None,
                   kind: str = "message") -> bool:
-    event = store.current_event()
     guest = store.guest_by_id(guest_id)
+    event = store.event_by_id(guest["event_id"]) if guest else None
 
-    # Rule 1: only real guests of the current event.
-    if not event or not guest or guest["event_id"] != event["id"]:
-        return _block(guest_id, "recipient is not on the guest list")
+    # Rule 1: only real guests of an event Gus is looking after.
+    if not event or event.get("status") != "live":
+        return _block(guest_id, "recipient is not on the guest list of a live event")
 
     # Rule 2: rate limit.
     limit = config.max_messages_per_guest_per_hour()
@@ -84,9 +95,11 @@ def send_to_guest(guest_id: int, text: str, *, subject: str = "A note from Uncle
         if channel == "telegram":
             telegram.send(guest["telegram_chat_id"], text)
         elif reply_ref:
-            email.reply(reply_ref, text)
+            sent = email.reply(reply_ref, text, theme=event.get("type"))
+            _remember_thread(sent, event)
         else:
-            email.send(guest["email"], subject, text)
+            sent = email.send(guest["email"], subject, text, theme=event.get("type"))
+            _remember_thread(sent, event)
     except gateway.PolicyBlocked as exc:
         return _block(guest_id, f"the policy gate refused it ({exc})")
 

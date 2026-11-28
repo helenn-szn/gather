@@ -16,3 +16,5 @@ class IncomingMessage:
     text: str
     reply_ref: str      # what the channel needs to reply in-thread
     attachments: list = field(default_factory=list)  # email attachments (for photos)
+    thread_id: str = ""     # email thread, used to find the event when a guest has several
+    subject: str = ""

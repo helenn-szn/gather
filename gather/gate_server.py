@@ -9,13 +9,15 @@ Settings (.env on the gate Sprite): AGENTMAIL_GATEWAY, TELEGRAM_GATEWAY,
 AGENTMAIL_INBOX, GATE_SECRET. Guest list: gate.json (scripts.gate_setup).
 """
 import json
+import os
+import re
 import threading
 import time
 from collections import OrderedDict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import quote
 
-from . import config, gate_sign, gateway
+from . import config, email_html, gate_sign, gateway
 from .config import ROOT
 from .gate_policy import Policy
 
@@ -24,6 +26,19 @@ AUDIT_FILE = ROOT / "gate_audit.jsonl"
 _lock = threading.Lock()
 _seen_sigs: "OrderedDict[str, float]" = OrderedDict()
 _state = {"policy": None, "mtime": 0.0, "allowed": 0, "blocked": 0, "recent_blocks": []}
+
+
+def _theme_for(addr: str) -> str:
+    """The theme of the event this guest belongs to (falls back to the latest event's)."""
+    t = (_state.get("themes") or {}).get(addr) or _state.get("theme", "dinner")
+    return t if t in email_html.COLORS else "dinner"
+
+
+def _image_url(theme: str | None = None) -> str:
+    """Public URL of Gus's picture, e.g. https://gather-gate-xxxx.sprites.app (set PUBLIC_URL)."""
+    base = os.environ.get("PUBLIC_URL", "").rstrip("/")
+    theme = theme or _state.get("theme", "dinner")
+    return f"{base}/uncle-gus-{theme}.png" if base.startswith("https://") else ""
 
 
 def _bases() -> dict:
@@ -95,6 +110,18 @@ class Handler(BaseHTTPRequestHandler):
         return raw
 
     def do_GET(self):
+        m = re.fullmatch(r"/uncle-gus(?:-([a-z]+))?\.png", self.path.split("?")[0])
+        if m:  # Uncle Gus's picture for email headers (public, nothing secret)
+            f = ROOT / "assets" / f"uncle-gus-{m.group(1) or 'dinner'}.png"
+            if f.exists():
+                data = f.read_bytes()
+                self.send_response(200)
+                self.send_header("Content-Type", "image/png")
+                self.send_header("Cache-Control", "public, max-age=86400")
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+                return
         self._send(200, {"gate": "Gather policy gate", "ok": True})
 
     def do_POST(self):
@@ -122,9 +149,13 @@ class Handler(BaseHTTPRequestHandler):
                                        + _state["recent_blocks"])[:10]
             audit(entry)
             return self._send(403, {"policy_gate": True, "error": decision.reason})
+        body = req.get("body")
+        if service == "agentmail" and method == "POST" and isinstance(body, dict) and body.get("text"):
+            theme = _theme_for(decision.addr)
+            body = {**body, "html": email_html.render(body["text"], _image_url(theme), theme)}
         try:
             result = gateway.call(method, _bases()[service], path,
-                                  params=req.get("params"), body=req.get("body"))
+                                  params=req.get("params"), body=body)
         except gateway.GatewayError as exc:
             entry["reason"] = f"upstream error: {exc}"
             audit(entry)
@@ -146,17 +177,25 @@ def _policy_update(self, raw: bytes) -> None:
     connect code. Only the dashboard's launch button sends this, never the AI."""
     try:
         req = json.loads(raw)
-        emails = sorted({str(e).strip().lower() for e in req.get("emails", []) if "@" in str(e)})[:300]
+        emails = sorted({str(e).strip().lower() for e in req.get("emails", []) if "@" in str(e)})[:3000]
         code = str(req.get("host_code", "")).strip().upper()[:12]
+        codes = sorted({str(c).strip().upper()[:12] for c in req.get("host_codes", []) if str(c).strip()})[:500]
+        theme = str(req.get("theme", "dinner"))
+        _state["theme"] = theme if theme in email_html.COLORS else "dinner"
+        themes = {str(k).strip().lower(): str(v) for k, v in (req.get("themes") or {}).items()
+                  if str(k).strip().lower() in emails and str(v) in email_html.COLORS}
+        _state["themes"] = themes
     except (ValueError, AttributeError):
         return self._send(400, {"error": "bad request"})
     with _lock:
         data = json.loads(GATE_FILE.read_text()) if GATE_FILE.exists() else {}
-        data.update({"inbox": data.get("inbox") or config.inbox_id(), "emails": emails, "host_code": code})
+        data.update({"inbox": data.get("inbox") or config.inbox_id(), "emails": emails, "host_code": code,
+                     "host_codes": codes or ([code] if code else []), "theme": _state["theme"],
+                     "themes": themes})
         GATE_FILE.write_text(json.dumps(data, indent=2))
         _state["policy_updates"] = _state.get("policy_updates", 0) + 1
     audit({"service": "policy", "method": "UPDATE", "path": str(req.get("event", ""))[:80],
-           "allowed": True, "reason": f"host updated the guest list: {len(emails)} email(s)"})
+           "allowed": True, "reason": f"host updated the guest lists: {len(emails)} email(s), {len(codes)} group code(s)"})
     self._send(200, {"ok": True, "emails": len(emails)})
 
 
@@ -165,5 +204,9 @@ Handler._update_policy = _policy_update
 
 def serve() -> None:
     port = config.dashboard_port()
+    if GATE_FILE.exists():
+        saved = json.loads(GATE_FILE.read_text())
+        _state["theme"] = saved.get("theme", "dinner")
+        _state["themes"] = saved.get("themes") or {}
     print(f"[gate] Policy gate listening on {port}", flush=True)
     ThreadingHTTPServer(("0.0.0.0", port), Handler).serve_forever()

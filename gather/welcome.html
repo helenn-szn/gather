@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gather · Uncle Gus hosts with you</title>
+<meta name="description" content="Gather: Uncle Gus, an AI host on a Fly.io Sprite, invites your guests, collects RSVPs and dietary needs, balances the potluck and keeps the group chat in order.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Lexend:wght@600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#F6F6F7;--line:#E9E9EC;--ink:#17171A;--ink2:#3F3F46;--muted:#7A7A84;--pumpkin:#E8630F;--pumpkin-d:#B84A08;--tint:#FDEFE5;--olive:#5F6F52}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:'Geist',Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased;letter-spacing:-.005em}
+.wrap{max-width:1080px;margin:0 auto;padding:28px 24px 56px}
+.top{display:flex;align-items:center;gap:10px}
+.top b{font-family:Lexend,sans-serif;font-weight:600;font-size:20px;letter-spacing:-.02em}
+.top .tag{margin-left:auto;font-size:12.5px;color:var(--muted)}
+.hero{display:grid;grid-template-columns:1.15fr .85fr;gap:28px;margin-top:40px;align-items:stretch}
+.card{background:#fff;border-radius:18px;box-shadow:0 0 0 1px var(--line),0 1px 2px rgba(16,16,20,.04)}
+.pitch{padding:44px 44px 40px}
+.eyebrow{display:inline-flex;align-items:center;gap:8px;font-size:12.5px;font-weight:500;color:var(--pumpkin-d);background:var(--tint);border-radius:99px;padding:5px 12px}
+h1{font-size:46px;line-height:1.05;letter-spacing:-.035em;margin:18px 0 14px;font-weight:650}
+h1 em{font-style:normal;color:var(--pumpkin)}
+.lead{font-size:17px;line-height:1.55;color:var(--ink2);margin:0 0 26px;max-width:540px}
+.does{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:1fr 1fr;gap:12px 20px}
+.does li{display:flex;gap:10px;font-size:14.5px;line-height:1.45;color:var(--ink2)}
+.does li i{flex:0 0 22px;height:22px;border-radius:7px;background:var(--tint);color:var(--pumpkin-d);display:grid;place-items:center;font-style:normal;font-size:12px;font-weight:700}
+.start{padding:34px 32px;display:flex;flex-direction:column}
+.gus{display:flex;align-items:center;gap:14px;margin-bottom:22px}
+.gus img{width:64px;height:64px;border-radius:50%;background:#F9EBC7}
+.gus p{margin:0;font-size:14.5px;line-height:1.5;color:var(--ink2)}
+.gus p b{color:var(--ink)}
+label{font-size:13px;font-weight:550;display:block;margin-bottom:7px}
+input[type=text]{width:100%;font:500 16px inherit;font-family:inherit;padding:13px 14px;border-radius:10px;border:1px solid var(--line);background:#fff;color:var(--ink);outline:none}
+input[type=text]:focus{border-color:var(--pumpkin);box-shadow:0 0 0 3px var(--tint)}
+.hp{position:absolute;left:-5000px;width:1px;height:1px;overflow:hidden}
+button{font-family:inherit;cursor:pointer}
+.btn{width:100%;margin-top:14px;background:var(--pumpkin);color:#fff;border:0;border-radius:10px;padding:14px 16px;font-size:15.5px;font-weight:600}
+.btn:hover{background:var(--pumpkin-d)}
+.btn:disabled{opacity:.6;cursor:default}
+.btn2{width:100%;margin-top:10px;background:#fff;color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:12px 16px;font-size:14.5px;font-weight:550}
+.err{color:#B4452A;font-size:13.5px;margin-top:10px;min-height:18px}
+.fine{margin-top:auto;padding-top:20px;font-size:12.5px;line-height:1.55;color:var(--muted)}
+.how{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:28px}
+.how .card{padding:22px 24px}
+.how b{display:block;font-size:15px;margin:8px 0 6px}
+.how p{margin:0;font-size:13.5px;line-height:1.55;color:var(--muted)}
+.how span{font-size:12px;font-weight:600;color:var(--pumpkin-d)}
+footer{margin-top:30px;font-size:12.5px;color:var(--muted);text-align:center}
+@media (max-width:860px){.hero,.how{grid-template-columns:1fr}.pitch{padding:30px 24px}h1{font-size:36px}.does{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <svg width="28" height="28" viewBox="-4 -4 72 72" aria-hidden="true"><path d="M23 16.4Q25 5.9 32 3Q39 5.9 41 16.4Q51.1 12.9 57.1 17.5Q58.1 25 50 32Q58.1 39 57.1 46.5Q51.1 51.1 41 47.6Q39 58.1 32 61Q25 58.1 23 47.6Q12.9 51.1 6.9 46.5Q5.9 39 14 32Q5.9 25 6.9 17.5Q12.9 12.9 23 16.4Z" fill="#E8630F" stroke="#E8630F" stroke-width="3" stroke-linejoin="round"/><circle cx="32" cy="32" r="8.5" fill="#fff"/><circle cx="32" cy="32" r="5" fill="#5F6F52"/></svg>
+    <b>Gather</b>
+    <span class="tag">Runs on a Fly.io Sprite</span>
+  </div>
+
+  <div class="hero">
+    <section class="card pitch">
+      <span class="eyebrow">Your AI co-host for any gathering</span>
+      <h1>You bring the people.<br><em>Uncle Gus</em> handles the rest.</h1>
+      <p class="lead">Thanksgiving potluck, birthday, wedding or a barbecue. Create the event, add your guests, and Uncle Gus emails each one, answers their questions and keeps your guest list up to date.</p>
+      <ul class="does">
+        <li><i>✓</i>Invites by email and Telegram, and nudges the quiet ones</li>
+        <li><i>✓</i>Collects RSVPs, plus-ones and dietary needs</li>
+        <li><i>✓</i>Balances the potluck so you don't get five pies</li>
+        <li><i>✓</i>Runs the group chat, Secret Santa and the photo album</li>
+        <li><i>✓</i>Plans the food and shopping within your budget</li>
+        <li><i>✓</i>Remembers guests from one event to the next</li>
+      </ul>
+    </section>
+
+    <section class="card start">
+      <div class="gus">
+        <img src="/uncle-gus-dinner.png" alt="Uncle Gus">
+        <p><b>Hello, I'm Uncle Gus.</b><br>Tell me your name and I'll set up a space for your events.</p>
+      </div>
+      <div id="again" hidden>
+        <button class="btn" id="cont" type="button">Continue to my events</button>
+        <button class="btn2" id="fresh" type="button">Start a new space instead</button>
+      </div>
+      <form id="f" autocomplete="off">
+        <label for="name">Your name</label>
+        <input type="text" id="name" name="name" maxlength="40" placeholder="e.g. Helen" required>
+        <div class="hp" aria-hidden="true"><input type="text" name="website" tabindex="-1"></div>
+        <button class="btn" id="go" type="submit">Start planning</button>
+        <div class="err" id="err" role="alert"></div>
+      </form>
+      <p class="fine">You don't need an account. You'll get a private link to your own dashboard, so bookmark it.
+        Uncle Gus sends real emails,
+        so only invite people who know you're trying it. Every message goes through a policy gate on a separate Sprite, so Gus can only message your guests.</p>
+    </section>
+  </div>
+
+  <div class="how">
+    <div class="card"><span>STEP 1</span><b>Create your event</b><p>Pick the kind of event, the date and place, and whether you're cooking or eating out.</p></div>
+    <div class="card"><span>STEP 2</span><b>Add your guests</b><p>Names and emails. Guests on Telegram get their own link to chat with Gus there.</p></div>
+    <div class="card"><span>STEP 3</span><b>Launch</b><p>Gus sends the invitations and replies to every guest. You watch your dashboard fill up.</p></div>
+  </div>
+  <footer>Built for Fly.io Hacksgiving 2026 with Sprites and Sprites connectors.</footer>
+</div>
+<script>
+"use strict";
+const store = {get: k => { try { return localStorage.getItem(k); } catch (e) { return null; } },
+               set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} }};
+const saved = store.get("gather-key");
+const go = key => { location.href = "/?key=" + encodeURIComponent(key) + "#new"; };
+const startNew = new URLSearchParams(location.search).has("new");
+if (saved && !startNew) location.replace("/?key=" + encodeURIComponent(saved));  // welcome back: straight to your events
+else if (saved) {
+  document.getElementById("again").hidden = false;
+  document.getElementById("f").hidden = true;
+  document.getElementById("cont").onclick = () => { location.href = "/?key=" + encodeURIComponent(saved); };
+  document.getElementById("fresh").onclick = () => { document.getElementById("again").hidden = true; document.getElementById("f").hidden = false; };
+}
+document.getElementById("f").addEventListener("submit", async e => {
+  e.preventDefault();
+  const btn = document.getElementById("go"), err = document.getElementById("err");
+  const fd = new FormData(e.target);
+  btn.disabled = true; err.textContent = "";
+  try {
+    const r = await fetch("/api/signup", {method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({name: fd.get("name"), website: fd.get("website")})});
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok || !data.key) throw new Error(data.error || "Something went wrong. Please try again.");
+    store.set("gather-key", data.key);
+    go(data.key);
+  } catch (ex) { err.textContent = ex.message; btn.disabled = false; }
+});
+</script>
+</body>
+</html>

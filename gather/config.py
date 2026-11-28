@@ -99,6 +99,19 @@ def dashboard_key() -> str:
     return _get("DASHBOARD_KEY")
 
 
+def public_signup() -> bool:
+    """PUBLIC_SIGNUP=1: anyone who opens the dashboard URL can start their own
+    space and host events (with limits). Off by default."""
+    return os.environ.get("PUBLIC_SIGNUP", "").strip().lower() in ("1", "true", "yes", "on")
+
+
+def signups_per_day() -> int:
+    try:
+        return int(os.environ.get("SIGNUPS_PER_DAY", "300"))
+    except ValueError:
+        return 300
+
+
 def dashboard_port() -> int:
     return int(_get("DASHBOARD_PORT", "8080", required=False))
 
