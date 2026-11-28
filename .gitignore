@@ -10,3 +10,4 @@ event.json
 .env.broken
 gate_secret.txt
 photos/
+event.json.save
