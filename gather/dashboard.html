@@ -267,7 +267,7 @@ const P = {
  wallet:'<rect x="3" y="6" width="18" height="14" rx="2"/><path d="M3 10h18M16 15h2"/><path d="M6 6l9-3 2 3"/>',
  trash:'<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',
  image:'<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 9"/>',
- down:'<path d="M12 4v12M6 10l6 6 6-6M4 20h16"/>', bell:'<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 20a2 2 0 0 0 4 0"/>',
+ down:'<path d="M12 4v12M6 10l6 6 6-6M4 20h16"/>', up:'<path d="M12 20V8M6 14l6-6 6 6M4 4h16"/>', bell:'<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 20a2 2 0 0 0 4 0"/>',
 };
 const ic = (n, s = 16) => svg(`<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[n]}</svg>`);
 const RING = "M23.00 16.41 Q25.01 5.92 32.00 3.00 Q38.99 5.92 41.00 16.41 Q51.09 12.91 57.11 17.50 Q58.08 25.01 50.00 32.00 Q58.08 38.99 57.11 46.50 Q51.09 51.09 41.00 47.59 Q38.99 58.08 32.00 61.00 Q25.01 58.08 23.00 47.59 Q12.91 51.09 6.89 46.50 Q5.92 38.99 14.00 32.00 Q5.92 25.01 6.89 17.50 Q12.91 12.91 23.00 16.41 Z";
@@ -498,7 +498,10 @@ function pageGuests() {
   const d = Object.entries(S.dietary);
   return [viewingBanner(), h("div", {class: "card", style: "overflow:auto"}, tbl),
     d.length ? h("div", {class: "card pad", style: "display:flex;gap:10px;flex-wrap:wrap;align-items:center"}, h("b", {}, "Dietary needs of confirmed guests:"), d.map(([k, n]) => chip(`${k} · ${n}`, "c-invited"))) : null,
-    S.event.status === "done" ? null : add];
+    S.event.status === "done" ? null : add,
+    S.event.status === "done" ? null : h("div", {style: "display:flex;gap:12px;align-items:center;flex-wrap:wrap"}, uploadButton(S.event.id),
+      h("span", {style: "font-size:12.5px;color:var(--muted)"}, "Add many at once from a spreadsheet, Word doc or CSV.")),
+    importPreview(S.event.id, S.guests.length, () => load(true))];
 }
 function pageFood() {
   if (!S.event) return [noEvent()];
@@ -637,6 +640,50 @@ async function saveEvent() {
   } catch (e) { wiz.err = e.message; render(); }
 }
 async function refreshWizGuests() { wiz.guests = (await api(`/api/state?event=${wiz.id}`)).guests; render(); }
+// ---------- upload or paste a guest list ----------
+let imp = null;  // {event, guests: [{name, email, have}], skipped, more, from, busy}
+const MAX_UPLOAD = 3 * 1024 * 1024;
+async function readList(eventId, payload, from) {
+  imp = {event: eventId, busy: true, guests: [], from}; render();
+  try { const r = await api(`/api/events/${eventId}/guests/import`, payload); imp = {event: eventId, guests: r.guests.filter(g => !g.have), dupes: r.guests.filter(g => g.have).length, skipped: r.skipped, more: r.more, from}; }
+  catch (e) { imp = null; toast(e.message); }
+  render();
+}
+function uploadButton(eventId) {
+  const file = h("input", {type: "file", accept: ".csv,.xlsx,.docx,.txt,.tsv,text/csv,text/plain", style: "display:none", onchange: () => {
+    const f = file.files[0]; if (!f) return;
+    if (f.size > MAX_UPLOAD) return toast("That file is over 3 MB. Save just the names and emails as CSV.");
+    const rd = new FileReader();
+    rd.onload = () => readList(eventId, {filename: f.name, data: String(rd.result).split(",")[1] || ""}, f.name);
+    rd.readAsDataURL(f); file.value = ""; }});
+  return h("span", {}, file, h("button", {type: "button", class: "btn2", onclick: () => file.click()}, ic("up", 16), "Upload a list"));
+}
+function importPreview(eventId, guestCount, after) {
+  if (!imp || imp.event !== eventId) return null;
+  if (imp.busy) return h("div", {class: "note"}, "Uncle Gus is reading your list…");
+  const L = S.viewer && S.viewer.visitor ? S.viewer.limits.guests : Infinity;
+  const room = Math.max(0, L - guestCount), take = imp.guests.slice(0, room);
+  const list = h("div", {style: "display:flex;flex-direction:column;max-height:340px;overflow:auto"});
+  imp.guests.forEach((g, i) => list.append(h("div", {class: "grow", style: i >= room ? "opacity:.4" : ""},
+    h("span", {class: "av"}, (g.name[0] || "?").toUpperCase()),
+    h("div", {style: "flex:1 1 0;min-width:0;display:flex;flex-direction:column;gap:3px"},
+      h("input", {class: "i", value: g.name, maxlength: 60, "aria-label": "Name for " + g.email, style: "padding:7px 10px", oninput: e => { g.name = e.target.value; }}),
+      h("span", {style: "font-size:12.5px;color:var(--muted);overflow-wrap:anywhere;padding-left:2px"}, g.email)),
+    h("button", {class: "ib", style: "background:#fff;color:var(--muted)", "aria-label": "Leave out " + g.email, onclick: () => { imp.guests.splice(i, 1); render(); }}, ic("x", 16)))));
+  const notes = [imp.dupes ? `${plural(imp.dupes, "person is", "people are")} already on your list.` : "",
+    imp.skipped ? `${plural(imp.skipped, "line")} had no email, so ${imp.skipped === 1 ? "it was" : "they were"} skipped.` : "",
+    imp.more ? "Only the first 1,000 were read." : "",
+    imp.guests.length > room ? `This demo allows ${L} guests per event, so only the first ${room} can be added.` : ""].filter(Boolean).join(" ");
+  return h("div", {class: "card pad", style: "display:flex;flex-direction:column;gap:12px;border-color:var(--pumpkin)"},
+    h("div", {}, h("b", {}, imp.guests.length ? `Found ${plural(imp.guests.length, "guest")} in ${imp.from}` : `Everyone in ${imp.from} is already on your list`),
+      h("p", {style: "margin:4px 0 0;color:var(--muted);font-size:13px"}, "Check the names (you can fix them here), then add them. " + notes)),
+    imp.guests.length ? list : null,
+    h("div", {style: "display:flex;gap:10px;flex-wrap:wrap"},
+      take.length ? h("button", {class: "btn", onclick: async e => { e.currentTarget.disabled = true; const probs = [];
+        for (let i = 0; i < take.length; i += 200) { try { const r = await api(`/api/events/${eventId}/guests`, {guests: take.slice(i, i + 200).map(g => ({name: g.name.trim() || g.email, email: g.email}))}); probs.push(...r.problems); } catch (er) { probs.push(er.message); break; } }
+        imp = null; toast(probs.length ? probs[0] : `Added ${plural(take.length, "guest")}`); after(); }}, ic("plus", 16), `Add ${plural(take.length, "guest")}`) : null,
+      h("button", {class: "btn2", onclick: () => { imp = null; render(); }}, "Cancel")));
+}
 function wizStep2() {
   const name = h("input", {class: "i", name: "name", required: true, maxlength: 60, placeholder: "Aunt Bisi"});
   const email = h("input", {class: "i", name: "email", type: "email", maxlength: 120, placeholder: "name@example.com"});
@@ -647,8 +694,11 @@ function wizStep2() {
     h("label", {class: "f"}, h("span", {}, "Name"), name), h("label", {class: "f", style: "flex:2 1 260px"}, h("span", {}, "Email ", h("i", {}, "(leave empty to invite by Telegram link)")), email),
     h("button", {class: "btn"}, ic("plus", 16), "Add"));
   const pasteBtn = h("button", {class: "btn2", type: "button", style: "display:none", onclick: async () => {
-    const rows = paste.value.split("\n").map(l => l.split(/[,;\t]/)).filter(p => p[0].trim()).map(p => ({name: p[0].trim(), email: (p[1] || "").trim()}));
-    if (rows.length) { await add(rows); paste.value = ""; } }}, "Add these guests");
+    if (!paste.value.trim()) return;
+    if (!/@/.test(paste.value)) {  // names only: Telegram guests
+      const rows = paste.value.split("\n").map(l => l.trim()).filter(Boolean).map(n => ({name: n.slice(0, 60), email: ""}));
+      await add(rows); paste.value = ""; return; }
+    await readList(wiz.id, {text: paste.value}, "your list"); paste.value = ""; }}, "Read this list");
   const list = h("div", {style: "display:flex;flex-direction:column"});
   if (!wiz.guests.length) list.append(h("div", {class: "empty"}, "No guests yet."));
   wiz.guests.forEach(g => list.append(h("div", {class: "grow"}, h("span", {class: "av"}, g.name[0].toUpperCase()), h("span", {class: "nm"}, g.name),
@@ -657,8 +707,10 @@ function wizStep2() {
       onclick: async () => { await api(`/api/events/${wiz.id}/guests/${g.id}/remove`, {}); refreshWizGuests(); }}, ic("x", 16)) : null)));
   return [h("div", {}, h("h2", {style: "font-size:24px;letter-spacing:-.025em"}, "Who's invited?"), h("p", {style: "margin:6px 0 0;color:var(--muted)"}, "Add an email, or just a name and Gus gives you a personal Telegram link to send them.")),
     h("div", {class: "card pad", style: "display:flex;flex-direction:column;gap:14px"}, form,
-      h("button", {type: "button", class: "tg", style: "align-self:flex-start;font-size:14px", onclick: e => { paste.style.display = pasteBtn.style.display = ""; e.target.remove(); }}, "Paste a list instead (one per line: name, email)"),
-      paste, pasteBtn, h("span", {class: "err"}, wiz.err), list),
+      h("div", {style: "display:flex;gap:14px;align-items:center;flex-wrap:wrap"}, uploadButton(wiz.id),
+        h("span", {style: "font-size:12.5px;color:var(--muted)"}, "Lots of guests? Upload a spreadsheet, Word doc or CSV with names and emails."),
+        h("button", {type: "button", class: "tg", style: "font-size:13px", onclick: e => { paste.style.display = pasteBtn.style.display = ""; e.target.remove(); }}, "or paste a list")),
+      paste, pasteBtn, importPreview(wiz.id, wiz.guests.length, refreshWizGuests), h("span", {class: "err"}, wiz.err), list),
     h("div", {style: "display:flex;justify-content:space-between"}, h("button", {class: "btn2", onclick: () => { wiz.step = 1; wiz.err = ""; render(); }}, ic("back", 16), "Back"),
       h("button", {class: "btn", disabled: !wiz.guests.length, onclick: () => { wiz.step = 3; wiz.err = ""; wiz.remembered = null; render(); loadRemembered(); }}, "Next: review", ic("arrow", 16)))];
 }

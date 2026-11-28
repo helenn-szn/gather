@@ -39,6 +39,10 @@ Sprite**.
 - **Secret Santa:** the host draws names from the dashboard; each confirmed guest is told
   privately who they're buying for and that person's wishlist. Guests tell Gus their
   wishlist anytime and he passes it on quietly. Nobody learns who drew them.
+- **Upload a guest list:** a spreadsheet (.xlsx or .csv), Word document (.docx) or text
+  file. Gus finds every email and the name that goes with it (contact exports from Google
+  or Outlook work too), shows the list so the host can fix names or leave people out, then
+  adds them all at once. Pasting a list works the same way.
 - **Food plan per event:** cooking at home, eating out, or catered. For eating out and
   catered events Gus doesn't ask guests to bring dishes.
 - **Budget planner and shopping list:** give a budget (any currency) and Gus works out the
@@ -57,6 +61,7 @@ gather/
   config.py        settings from .env (gateway URLs, no keys)
   gateway.py       calls through Sprites connectors
   store.py         SQLite memory on the Sprite's disk: event, guests, messages, alerts
+  guest_import.py  reads uploaded guest lists (CSV, Excel, Word, text)
   memory.py        long-term guest memory in Pinecone (optional)
   llm.py           Uncle Gus's persona, reply parser, Ask Uncle, invitations, follow-ups
   uncle.py         handle a guest message: understand, update, answer

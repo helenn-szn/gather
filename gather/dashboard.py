@@ -315,8 +315,8 @@ class Handler(BaseHTTPRequestHandler):
     def _json(self, code: int, obj) -> None:
         self._send(code, json.dumps(obj), "application/json")
 
-    def _body(self) -> dict:
-        length = min(int(self.headers.get("Content-Length") or 0), 64000)
+    def _body(self, limit: int = 64000) -> dict:
+        length = min(int(self.headers.get("Content-Length") or 0), limit)
         try:
             data = json.loads(self.rfile.read(length) or b"{}")
             return data if isinstance(data, dict) else {}
@@ -367,7 +367,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._signup(self._body())
         if not self._authorized():
             return self._json(401, {})
-        body = self._body()
+        body = self._body(5_000_000 if path.endswith("/guests/import") else 64000)
         parts = path.strip("/").split("/")
         try:
             if path == "/api/announce":
@@ -404,12 +404,33 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(400, {"error": f"Bad request: {exc}"})
         self._json(404, {"error": "not found"})
 
+    def _import_guests(self, eid: int, body: dict):
+        """Read an uploaded guest list (or pasted text). Nothing is added yet: the host checks it first."""
+        import base64
+        from . import guest_import
+        try:
+            if body.get("text"):
+                name, data = "pasted", str(body["text"])[:500_000].encode()
+            else:
+                name, data = str(body.get("filename") or "")[:120], base64.b64decode(str(body.get("data") or ""), validate=False)
+            found = guest_import.read(name, data)
+        except guest_import.ImportError_ as exc:
+            return self._json(400, {"error": str(exc)})
+        except Exception:
+            return self._json(400, {"error": "Gus couldn't read that file. Try saving it as .csv or .xlsx."})
+        have = {g["email"] for g in store.guests(eid) if g["email"]}
+        for g in found["guests"]:
+            g["have"] = g["email"] in have
+        return self._json(200, {"ok": True, **found})
+
     def _event_action(self, eid: int, parts: list[str], body: dict):
         """Everything under /api/events/{id}/... (ownership already checked)."""
         action = parts[3] if len(parts) > 3 else "update"
         if action == "update":
             events.update(eid, body)
             return self._json(200, {"ok": True})
+        if action == "guests" and len(parts) == 5 and parts[4] == "import":
+            return self._import_guests(eid, body)
         if action == "guests" and len(parts) == 4:
             rows = body.get("guests") if isinstance(body.get("guests"), list) else [body]
             return self._json(200, {"ok": True, "problems": events.add_guests(eid, rows)})
