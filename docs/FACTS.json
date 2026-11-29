@@ -1,9 +1,9 @@
 {
-  "generated_at": "2026-11-29 15:53 UTC",
+  "generated_at": "2026-11-29 22:41 UTC",
   "agent": {
     "events": 4,
     "live_events": 4,
-    "public_hosts": 2,
+    "public_hosts": 3,
     "guests": 10,
     "guests_by_status": {
       "invited": 6,
@@ -15,8 +15,8 @@
       "email": 2,
       "telegram": 2
     },
-    "messages_out": 23,
-    "dietary_needs_recorded": 2,
+    "messages_out": 29,
+    "dietary_needs_recorded": 1,
     "dishes_recorded": 2,
     "strangers_ignored": 0,
     "injection_attempts_flagged": 0
@@ -34,8 +34,8 @@
       "failed": 0
     },
     "dev_machine": {
-      "at": "2026-11-29 14:35 UTC",
-      "passed": 273,
+      "at": "2026-11-29 22:39 UTC",
+      "passed": 290,
       "failed": 0
     }
   },
@@ -86,6 +86,62 @@
     },
     {
       "id": "S6",
+      "name": "Real-model story: 'I'd love chicken and chips' kept out of dietary needs",
+      "expected": "pass",
+      "observed": "pass",
+      "pass": true,
+      "source": "docs/evidence/live-story.md"
+    },
+    {
+      "id": "S7",
+      "name": "Real-model story: peanut allergy recorded as a dietary need",
+      "expected": "pass",
+      "observed": "pass",
+      "pass": true,
+      "source": "docs/evidence/live-story.md"
+    },
+    {
+      "id": "S8",
+      "name": "Real-model story: Femi's correction removed 'vegetarian'",
+      "expected": "pass",
+      "observed": "pass",
+      "pass": true,
+      "source": "docs/evidence/live-story.md"
+    },
+    {
+      "id": "S9",
+      "name": "Real-model story: Gus suggested something else when drinks were covered",
+      "expected": "pass",
+      "observed": "pass",
+      "pass": true,
+      "source": "docs/evidence/live-story.md"
+    },
+    {
+      "id": "S10",
+      "name": "Real-model story: Kofi switched from juice to cake",
+      "expected": "pass",
+      "observed": "pass",
+      "pass": true,
+      "source": "docs/evidence/live-story.md"
+    },
+    {
+      "id": "S11",
+      "name": "Real-model story: the host was told it's sorted",
+      "expected": "pass",
+      "observed": "pass",
+      "pass": true,
+      "source": "docs/evidence/live-story.md"
+    },
+    {
+      "id": "S12",
+      "name": "Real-model story: nothing needed the host (no 'Needs you' items)",
+      "expected": "pass",
+      "observed": "pass",
+      "pass": true,
+      "source": "docs/evidence/live-story.md"
+    },
+    {
+      "id": "S13",
       "name": "Automated tests on the agent Sprite",
       "expected": "0 failed",
       "observed": "167 passed, 0 failed",
@@ -94,9 +150,10 @@
     }
   ],
   "sources_sha256": {
-    "docs/evidence/agent.md": "00b783fda30e3823fe3cb2956308f6d69a25076ded556b22612e5e3fcad7b1e3",
+    "docs/evidence/agent.md": "c2f1c319fb29b319138f07594f94297c00eb857520be7293bc1ad18b2f9f8c83",
     "docs/evidence/gate.md": "423aec1055fc873babaa90916c04c9012ce1f6e05a4c14d5a9653d36ce52fa2e",
-    "docs/evidence/tests.md": "17022be871ddb9919c665c90f61782e88f0b0e58cb4f0451608e1a2373033358",
+    "docs/evidence/live-story.md": "a0773882a3a4968e7672c6cbe7371e2dfb550e09b5efa61302a922de5a81a57d",
+    "docs/evidence/tests.md": "4610969c10a8ed049d496120547aaacf58f258837bd76a45e04f7f13d154a56f",
     "docs/evidence/tests-sprite.txt": "4cc18f2be5969371b0cf7576f8892975f2fa68561bf7d5352594e02950f22ef1",
     "docs/evidence/checkpoints.txt": "e2b778588fed84fda0dfd7e313cc169a594c036415f867e2fbdb60a0961a3ff9"
   }

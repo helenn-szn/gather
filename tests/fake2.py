@@ -41,16 +41,25 @@ def llm(messages):
             out.update(attending="yes", summary="Coming")
         if "can't make it" in msg:
             out.update(attending="no", summary="Can't come")
-        if "vegetarian" in msg:
+        out["dietary_remove"] = []
+        if "not vegetarian" in msg or "no longer vegetarian" in msg:
+            out["dietary_remove"].append("vegetarian")   # a correction
+        elif "vegetarian" in msg:
             out["dietary"].append("vegetarian")
         if "nut allergy" in msg:
             out["dietary"].append("nut allergy")
+        if "allergic to peanuts" in msg:
+            out["dietary"].append("peanut allergy")
+        import re as _re0
+        lm = _re0.search(r"i'?d love ([a-z ,]+?)(?:[.!?]|$)", msg)
+        if lm:  # like the real model once did: liked foods put under "dietary"
+            out["dietary"] += [x.strip() for x in _re0.split(r",| and ", lm.group(1)) if x.strip()]
         if "puff-puff" in msg:
             out["bringing"] = "puff-puff"
         import re as _re
         m = _re.search(r"bring(?:ing)? (?:some )?([a-z ]+?)(?:[.!?,]|$)", msg)
         if m and not out["bringing"]:
-            out["bringing"] = m.group(1).strip()
+            out["bringing"] = _re.sub(r" instead$", "", m.group(1).strip())
         if "my wishlist is" in msg:
             out["wishlist"] = msg.split("my wishlist is", 1)[1].strip(" .!")
         if "with my sister" in msg:
@@ -83,7 +92,7 @@ def llm(messages):
                                      {"time": "bad", "task": "dropped"}], "tips": ["Breathe."]})
     if "Classify a food or drink item" in system:
         item = user.lower()
-        for word, cat in (("wine", "drinks"), ("beer", "drinks"), ("juice", "drinks"), ("cake", "dessert"),
+        for word, cat in (("wine", "drinks"), ("beer", "drinks"), ("juice", "drinks"), ("drink", "drinks"), ("soda", "drinks"), ("cake", "dessert"),
                           ("puff", "snack"), ("rice", "main")):
             if word in item:
                 return cat

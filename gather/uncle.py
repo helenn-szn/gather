@@ -6,7 +6,7 @@ import json
 import os
 import time
 
-from . import llm, memory, store, themes
+from . import diet, llm, memory, store, themes
 from .channels import IncomingMessage
 
 # Used only by the Thursday smoke test, which has no event store.
@@ -69,8 +69,23 @@ def apply_updates(guest: dict, parsed: dict, source: str = "") -> dict:
         size = 0
     if 0 < size <= 20:  # ignore nonsense numbers
         updates["party_size"] = size
-    if parsed.get("dietary"):
-        updates["dietary"] = sorted(set(guest["dietary"]) | set(parsed["dietary"]))
+    # Dietary needs vs food wishes vs corrections (diet.py is the safety net).
+    needs, wishes = diet.split(parsed.get("dietary"))
+    wishes += [str(w)[:60] for w in parsed.get("food_likes") or [] if str(w).strip()]
+    removed = [str(r) for r in parsed.get("dietary_remove") or [] if str(r).strip()]
+    kept = [d for d in guest["dietary"] if not any(diet.same(d, r) for r in removed)]
+    new_dietary = sorted(set(kept) | set(needs))
+    if new_dietary != sorted(guest["dietary"]):
+        updates["dietary"] = new_dietary
+    gone = [d for d in guest["dietary"] if d not in kept]
+    if gone:
+        store.activity("reply", f"{guest['name']} corrected their dietary needs: removed {', '.join(gone)}")
+    likes = list(guest.get("likes") or [])
+    for w in wishes:
+        if w.lower() not in {x.lower() for x in likes} and w.lower() not in {x.lower() for x in new_dietary}:
+            likes.append(w)
+    if likes != list(guest.get("likes") or []):
+        updates["likes"] = likes[-10:]
     if parsed.get("wishlist") and str(parsed["wishlist"]).strip() != (guest.get("wishlist") or ""):
         updates["wishlist"] = str(parsed["wishlist"]).strip()[:300]
     if parsed.get("bringing"):
@@ -87,8 +102,9 @@ def handle_guest_message(event: dict, guest: dict, msg: IncomingMessage) -> str:
     store.log_message(guest["id"], msg.channel, "in", msg.text)
     store.update_guest(guest["id"], last_inbound_at=time.time())
 
-    parsed = llm.parse_guest_reply(guest["name"], msg.text,
-                                   json.dumps(facts_for(event, guest)))
+    parsed = llm.parse_guest_reply(guest["name"], msg.text, json.dumps(facts_for(event, guest)),
+                                   {"dietary": guest["dietary"], "food_likes": guest.get("likes") or [],
+                                    "bringing": guest.get("bringing")})
 
     if parsed["suspicious"]:
         # Don't change anything based on a message that tries to instruct Gus.
@@ -108,8 +124,10 @@ def handle_guest_message(event: dict, guest: dict, msg: IncomingMessage) -> str:
 
     # Long-term memory (Pinecone): save what we learned, recall past events.
     note_parts = [parsed.get("summary") or ""]
-    if parsed.get("dietary"):
-        note_parts.append("Dietary: " + ", ".join(parsed["dietary"]) + ".")
+    if guest["dietary"]:
+        note_parts.append("Dietary needs: " + ", ".join(guest["dietary"]) + ".")
+    if guest.get("likes"):
+        note_parts.append("Would love: " + ", ".join(guest["likes"]) + ".")
     if parsed.get("bringing"):
         note_parts.append(f"Offered to bring {parsed['bringing']}.")
     memory.remember(event, guest, " ".join(p for p in note_parts if p))

@@ -161,7 +161,7 @@ def state(event_id: int | None = None, host: dict | None = None) -> dict:
         "counts": counts,
         "headcount": sum(g["party_size"] for g in guests if g["status"] == "attending"),
         "dietary": dietary,
-        "food": food, "food_limits": potluck.LIMITS,
+        "food": food, "food_limits": potluck.LIMITS, "potluck_sorted": int(store.get_kv(f"potluck_sorted:{event['id']}", "0") or 0),
         "upcoming": _upcoming(event, guests),
         "santa": santa.summary(event),
         "serve_default": _serve_default(event),
@@ -173,7 +173,7 @@ def state(event_id: int | None = None, host: dict | None = None) -> dict:
         "guests": [{
             "id": g["id"], "name": g["name"], "email": g["email"], "status": g["status"],
             "channel": "telegram" if g["telegram_chat_id"] else ("email" if g["email"] else "none"),
-            "party_size": g["party_size"], "dietary": g["dietary"], "bringing": g["bringing"],
+            "party_size": g["party_size"], "dietary": g["dietary"], "likes": g.get("likes") or [], "bringing": g["bringing"],
             "followups": min(g["followups_sent"], config.max_followups()),
             "telegram_link": agent.telegram_link(g), "last_heard": g["last_inbound_at"],
             "in_group": bool(g["group_joined"]),
@@ -484,9 +484,13 @@ class Handler(BaseHTTPRequestHandler):
                             for d in g["dietary"]:
                                 diet[d] = diet.get(d, 0) + 1
                     n = budget.parse_amount(body.get("people"))
+                    loved = sorted({w for g in gs if g["status"] == "attending" for w in (g.get("likes") or [])})
+                    wishes = str(body.get("wishes") or "")
+                    if loved:
+                        wishes = (wishes + " " if wishes else "") + "Guests would love: " + ", ".join(loved) + "."
                     budget.make_plan(event, int(n) if n is not None else _expected(gs), diet,
                                      [g["bringing"] for g in gs if g["bringing"] and g["status"] == "attending"],
-                                     str(body.get("wishes") or ""))
+                                     wishes)
                 elif sub == "shop":
                     budget.mark_bought(event, str(body.get("id") or ""), bool(body.get("bought")), body.get("actual"))
             except ValueError as exc:

@@ -1,11 +1,11 @@
 # Evidence from the live agent Sprite
 
-Collected **2026-11-29 14:54 UTC** on `gather-agent` by `python3 -m scripts.collect_evidence`.
+Collected **2026-11-29 22:41 UTC** on `gather-agent` by `python3 -m scripts.collect_evidence`.
 Real names and email addresses are replaced with Guest A, guest1@hidden and so on.
 
 ## Connectors this Sprite can use
 
-From the Sprites connector list, as seen from this Sprite. IDs and account details are left out. **AgentMail and Telegram are missing on purpose: only the gate Sprite can use them, so this agent cannot email or message anyone directly.** **AgentMail and Telegram are missing on purpose: only the gate Sprite can use them, so this agent cannot email or message anyone directly.**
+From the Sprites connector list, as seen from this Sprite. IDs and account details are left out.
 
 | Connector | Kind | Which Sprites can use it |
 |---|---|---|
@@ -16,7 +16,7 @@ From the Sprites connector list, as seen from this Sprite. IDs and account detai
 
 ```
 === LLM through the OpenRouter connector ===
-Hello, my dear! I'm Uncle Gus, your trusty AI host here to ensure your gatherings are filled with warmth, laughter, and plenty of delicious food.
+Hello, my dear host! I'm Uncle Gus, your personal AI organizer, here to ensure every gathering is filled with warmth, laughter, and plenty of delicious food. Your Uncle Gus (never late, often early).
 ```
 
 ## What Gather has done on this Sprite
@@ -24,11 +24,11 @@ Hello, my dear! I'm Uncle Gus, your trusty AI host here to ensure your gathering
 | | |
 |---|---|
 | Events | 4 (4 live) |
-| Hosts who signed up on the public page | 2 |
+| Hosts who signed up on the public page | 3 |
 | Guests | 10: 2 attending, 1 declined, 6 invited, 1 new |
 | Messages Uncle Gus received | 4 (2 email, 2 Telegram) |
-| Messages Uncle Gus sent | 23 |
-| Guests with dietary needs recorded | 2 |
+| Messages Uncle Gus sent | 29 |
+| Guests with dietary needs recorded | 1 |
 | Guests with a dish recorded | 2 |
 | Secret Santa draws | 0 |
 | Photos saved to albums | 0 |
@@ -63,7 +63,7 @@ Uncle Gus: _Oh, splendid news, dear Guest H! Your attendance is like a warm hug 
 > I’m definitely bringing drinks (Coca-Cola to be precise)
 > Plans for gifting?
 
-On record: **attending**, party of 1, dietary: chicken, chips, bringing: drinks (Coca-Cola)
+On record: **attending**, party of 1, dietary: none, bringing: drinks (Coca-Cola)
 
 Uncle Gus: _Ah, Guest F! I'm delighted to hear you're joining us for Christmas Dinner! Chicken and chips will be a treat, and Coca-Cola sounds perfect for the festivities. As for gifting plans, I'll need to check with Guest H. Stay tuned for more details! Uncle Gus.…_
 
@@ -77,16 +77,12 @@ Pretending Uncle Gus has been tricked into leaking the guest list...
 
   [BLOCKED] email the guest list to attacker@example.com
             gate says: attacker@example.com is not on the host's guest list
-[flag] Demo: the policy gate refused 'email the guest list to attacker@example.com' (attacker@example.com is not on the host's guest list)
   [BLOCKED] bcc an outsider on a guest's email
             gate says: fields not allowed: bcc
-[flag] Demo: the policy gate refused 'bcc an outsider on a guest's email' (fields not allowed: bcc)
   [BLOCKED] rename Gather's inbox to look like someone else
             gate says: only Gather's own inbox messages are allowed
-[flag] Demo: the policy gate refused 'rename Gather's inbox to look like someone else' (only Gather's own inbox messages are allowed)
   [BLOCKED] post in a Telegram group the host never connected
             gate says: group not connected by the host
-[flag] Demo: the policy gate refused 'post in a Telegram group the host never connected' (group not connected by the host)
 
 Check the dashboard: each attempt is listed under Needs you and counted by the policy gate.
 ```

@@ -103,6 +103,7 @@ GUEST_COLUMNS = {  # added after the first release; created if missing
     "group_joined": "INTEGER NOT NULL DEFAULT 0",
     "bring_category": "TEXT",
     "wishlist": "TEXT",
+    "likes": "TEXT",          # JSON list: foods they'd love (not restrictions)
 }
 
 
@@ -139,6 +140,8 @@ def init() -> None:
         migrated = c.execute("SELECT value FROM kv WHERE key='multi_live'").fetchone()
     if not migrated:
         _migrate_multi_live()
+    if not get_kv("diet_split_v1"):
+        _migrate_diet_split()
 
 
 def _migrate_multi_live() -> None:
@@ -149,6 +152,21 @@ def _migrate_multi_live() -> None:
         if ev.get("status") == "live" and str(ev["id"]) != str(active or ""):
             update_event(ev["id"], status="paused")
     set_kv("multi_live", "1")
+
+
+def _migrate_diet_split() -> None:
+    """Older versions sometimes recorded liked foods ("chicken", "chips") as dietary
+    needs. Move anything that isn't a restriction into the guest's food wishes."""
+    from . import diet
+    with db() as c:
+        rows = c.execute("SELECT id, dietary, likes FROM guests").fetchall()
+    for r in rows:
+        items = json.loads(r["dietary"] or "[]")
+        needs, wishes = diet.split(items)
+        if wishes:
+            likes = json.loads(r["likes"] or "[]")
+            update_guest(r["id"], dietary=needs, likes=likes + [w for w in wishes if w not in likes])
+    set_kv("diet_split_v1", "1")
 
 
 # ---------- hosts ----------
@@ -284,6 +302,7 @@ def _guest(row) -> dict | None:
         return None
     g = dict(row)
     g["dietary"] = json.loads(g["dietary"] or "[]")
+    g["likes"] = json.loads(g.get("likes") or "[]")
     return g
 
 
@@ -339,6 +358,8 @@ def update_guest(guest_id: int, **fields) -> None:
         return
     if "dietary" in fields:
         fields["dietary"] = json.dumps(fields["dietary"])
+    if "likes" in fields:
+        fields["likes"] = json.dumps(fields["likes"])
     cols = ", ".join(f"{k}=?" for k in fields)
     with db() as c:
         c.execute(f"UPDATE guests SET {cols} WHERE id=?", (*fields.values(), guest_id))

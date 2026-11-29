@@ -69,13 +69,17 @@ def main() -> None:
         checks.append({"id": f"S{len(checks) + 1}", "name": "Agent Sprite cannot use the email or Telegram connectors",
                        "expected": "only gather-agent connectors visible", "observed": ", ".join(f"{n.strip()} ({p})" for n, p in conn_rows),
                        "pass": on_agent == ["gather-agent"], "source": "docs/evidence/agent.md"})
+    for name, result in re.findall(r"^\| (.+?) \| (✅ pass|❌ fail) \|$", read("live-story.md"), re.M):
+        checks.append({"id": f"S{len(checks) + 1}", "name": f"Real-model story: {name}", "expected": "pass",
+                       "observed": "pass" if "pass" in result else "fail", "pass": "pass" in result,
+                       "source": "docs/evidence/live-story.md"})
     if t_sprite:
         checks.append({"id": f"S{len(checks) + 1}", "name": "Automated tests on the agent Sprite", "expected": "0 failed",
                        "observed": f"{t_sprite['passed']} passed, {t_sprite['failed']} failed", "pass": t_sprite["failed"] == 0,
                        "source": "docs/evidence/tests-sprite.txt"})
 
     sources = {}
-    for f in ["agent.md", "gate.md", "tests.md", "tests-sprite.txt", "checkpoints.txt"]:
+    for f in ["agent.md", "gate.md", "live-story.md", "tests.md", "tests-sprite.txt", "checkpoints.txt"]:
         p = EV / f
         if p.exists():
             sources[f"docs/evidence/{f}"] = hashlib.sha256(p.read_bytes()).hexdigest()
@@ -118,6 +122,11 @@ def main() -> None:
     esc = [c for c in checks if c["name"].startswith("Tricked")]
     if esc:
         lines.append(f"- Break-in test: **{sum(c['pass'] for c in esc)} of {len(esc)}** leak attempts were blocked by the gate.")
+    story = [c for c in checks if c["name"].startswith("Real-model story")]
+    if story:
+        lines.append(f"- Real-model potluck story: **{sum(c['pass'] for c in story)} of {len(story)}** checks passed: a drinks clash "
+                     "sorted with no help from the host, and a food wish, an allergy and a correction each recorded correctly "
+                     "([transcript](docs/evidence/live-story.md)).")
     if t_sprite:
         lines.append(f"- Tests: **{t_sprite['passed']} checks passed, {t_sprite['failed']} failed** on the agent Sprite ({t_sprite['at']})"
                      + (f"; {t_dev['passed']} on the development machine with the browser suites" if t_dev else "") + ".")

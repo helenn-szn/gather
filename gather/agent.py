@@ -68,6 +68,7 @@ def _reply(guest: dict, msg: IncomingMessage, event: dict) -> None:
                              channel="email", kind="reply")
     now = store.guest_by_id(guest["id"])
     if now.get("bringing") and now["bringing"] != guest.get("bringing"):
+        potluck.resolved(event, now)  # took Gus's suggestion? then the host hears it's sorted
         nudge = potluck.check(event, now)  # too many of the same kind of dish?
         if nudge:
             outbox.send_to_guest(guest["id"], nudge, channel=msg.channel,

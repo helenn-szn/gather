@@ -483,7 +483,7 @@ function pageGuests() {
     h("td", {}, h("b", {}, g.name), h("small", {}, g.channel === "telegram" ? "via Telegram" : g.email || "no email yet"),
       g.channel !== "telegram" && g.telegram_link ? h("button", {class: "tg", onclick: () => { navigator.clipboard.writeText(g.telegram_link); toast(`Copied ${g.name}'s Telegram link`); }}, "Copy Telegram link") : null),
     h("td", {"data-l": "Status"}, chip(STATUS[g.status] || g.status, "c-" + g.status), h("small", {}, g.last_heard ? "heard " + ago(g.last_heard) : g.followups ? plural(g.followups, "nudge") : "")),
-    h("td", {"data-l": "Party"}, g.party_size), h("td", {"data-l": "Dietary"}, g.dietary.join(", ") || "–"), h("td", {"data-l": "Bringing"}, g.bringing || "–"),
+    h("td", {"data-l": "Party"}, g.party_size), h("td", {"data-l": "Dietary"}, g.dietary.join(", ") || "–", g.likes && g.likes.length ? h("small", {}, "would love " + g.likes.join(", ")) : null), h("td", {"data-l": "Bringing"}, g.bringing || "–"),
     h("td", {"data-l": "Group"}, g.in_group ? chip("In group", "c-attending", "check") : "–"))));
   if (!S.guests.length) tb.append(h("tr", {}, h("td", {colspan: 6, class: "empty"}, "No guests yet.")));
   const add = h("form", {class: "card pad", style: "display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap", onsubmit: async ev => {
@@ -516,7 +516,8 @@ function pageFood() {
       items.length ? items.map(i => h("div", {class: "item"}, h("b", {style: "font-weight:500"}, i.item), h("span", {}, i.who))) : h("div", {class: "empty"}, "Nobody yet")));
   });
   return [viewingBanner(), h("div", {class: "note"}, themeGus(S.theme.key, 48, "#fff"), h("span", {style: "font-size:14.5px;line-height:1.5"},
-    "When a guest offers something the table already has plenty of, Uncle Gus suggests what's missing instead, and tells them their first idea is still welcome.")), row];
+    "When a guest offers something the table already has plenty of, Uncle Gus suggests what's missing instead, and tells them their first idea is still welcome.",
+    S.potluck_sorted ? h("b", {style: "display:block;margin-top:6px;color:var(--ink)"}, `Sorted for you so far: ${plural(S.potluck_sorted, "clash", "clashes")}, with no messages from you.`) : null)), row];
 }
 function pageGroup() {
   if (!S.event) return [noEvent()];
