@@ -210,7 +210,7 @@ Honest notes from building this in a week, for the Fly.io team.
 ## Built this week, and credits
 
 Everything in this repository was written during Hacksgiving week, 23–29 November 2026.
-There's no pre-existing code. Built solo from Lagos, Nigeria, with help from an AI coding assistant.
+There's no pre-existing code.
 
 - Services, all through Sprites connectors: AgentMail, Telegram Bot API, OpenRouter
   (`openai/gpt-4o-mini`), Pinecone.
