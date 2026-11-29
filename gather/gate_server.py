@@ -131,7 +131,8 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/stats":
             return self._send(200, {k: _state[k] for k in ("allowed", "blocked", "recent_blocks")}
                               | {"groups": len(policy().groups), "guests": len(policy().emails),
-                                 "policy_updates": _state.get("policy_updates", 0)})
+                                 "policy_updates": _state.get("policy_updates", 0),
+                                 "content_checks": True})  # this gate also checks links and addresses
         if self.path == "/policy":
             return self._update_policy(raw)
         if self.path != "/proxy":
@@ -182,6 +183,8 @@ def _policy_update(self, raw: bytes) -> None:
         codes = sorted({str(c).strip().upper()[:12] for c in req.get("host_codes", []) if str(c).strip()})[:500]
         theme = str(req.get("theme", "dinner"))
         _state["theme"] = theme if theme in email_html.COLORS else "dinner"
+        links = [str(l)[:300] for l in req.get("links", []) if str(l).startswith(("http://", "https://"))][:500]
+        contacts = sorted({str(c).strip().lower() for c in req.get("contacts", []) if "@" in str(c)})[:200]
         themes = {str(k).strip().lower(): str(v) for k, v in (req.get("themes") or {}).items()
                   if str(k).strip().lower() in emails and str(v) in email_html.COLORS}
         _state["themes"] = themes
@@ -191,7 +194,7 @@ def _policy_update(self, raw: bytes) -> None:
         data = json.loads(GATE_FILE.read_text()) if GATE_FILE.exists() else {}
         data.update({"inbox": data.get("inbox") or config.inbox_id(), "emails": emails, "host_code": code,
                      "host_codes": codes or ([code] if code else []), "theme": _state["theme"],
-                     "themes": themes})
+                     "themes": themes, "links": links, "contacts": contacts})
         GATE_FILE.write_text(json.dumps(data, indent=2))
         _state["policy_updates"] = _state.get("policy_updates", 0) + 1
     audit({"service": "policy", "method": "UPDATE", "path": str(req.get("event", ""))[:80],

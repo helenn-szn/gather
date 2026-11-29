@@ -30,6 +30,41 @@ GROUP_PER_HOUR = 15
 TOTAL_PER_HOUR = 300
 
 
+# ---------- what a message may contain ----------
+URL_RE = re.compile(r"(?:https?://|www\.)[^\s<>\"'()\[\]]+|\bt\.me/[^\s<>\"'()]+", re.I)
+EMAIL_RE = re.compile(r"[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}")
+SAFE_LINKS = (
+    re.compile(r"https://calendar\.google\.com/calendar/render\?", re.I),        # "add to calendar"
+    re.compile(r"https://outlook\.live\.com/calendar/0/action/compose\?", re.I),
+    re.compile(r"https://t\.me/\+[\w-]+$", re.I),                                 # the event group's invite link
+    re.compile(r"https://t\.me/[A-Za-z0-9_]+bot\?start=[\w-]+$", re.I),           # chat with Gus on Telegram
+)
+
+
+def content_problem(text: str, recipient: str = "", inbox: str = "", guest_emails=(), links=(), contacts=()):
+    """What's wrong with this message's content, or None.
+    Links must be a calendar link, Gus's own Telegram links, or a link the host put in a live event.
+    Email addresses must be Gus's own, the recipient's, or one the host put in a live event,
+    and never another guest's. (A tricked model can't send phishing links or leak the guest list.)"""
+    text = text or ""
+    for raw in URL_RE.findall(text):
+        url = raw.rstrip(".,;:!?*_")
+        if any(p.match(url) for p in SAFE_LINKS):
+            continue
+        if any(url.lower().startswith(str(l).lower().rstrip("/")) for l in links if l):
+            continue
+        return f"link not from the event or Gather: {url[:80]}"
+    allowed = {inbox.lower(), recipient.lower()} | {str(c).lower() for c in contacts}
+    for raw in EMAIL_RE.findall(text):
+        e = raw.lower().strip(".")
+        if e in allowed:
+            continue
+        if e in {g.lower() for g in guest_emails}:
+            return "message would share another guest's email address"
+        return f"email address not from the event: {e}"
+    return None
+
+
 class Decision:
     def __init__(self, allowed: bool, reason: str, kind: str = "read"):
         self.allowed, self.reason, self.kind = allowed, reason, kind
@@ -47,6 +82,8 @@ class Policy:
         self.host_codes = {str(c).upper() for c in config.get("host_codes", []) if c} | (
             {self.host_code} if self.host_code else set())
         self.groups = set(config.get("groups", []))
+        self.links = [str(l) for l in config.get("links", []) if l][:500]          # links the host put in live events
+        self.contacts = {str(c).lower() for c in config.get("contacts", []) if c}   # emails the host put in live events
         self.fetch_message = fetch_message
         self.sent = defaultdict(deque)  # recipient -> send times
 
@@ -118,7 +155,7 @@ class Policy:
             addr = self._addr(recipients[0])
             if addr not in self.emails:
                 return Decision(False, f"{addr or 'recipient'} is not on the host's guest list", "write")
-            return self._text_and_rate(body.get("text", ""), "email:" + addr)
+            return self._text_and_rate(body.get("text", ""), "email:" + addr, subject=body.get("subject", ""))
         if is_reply and msg_id:
             if set(body) - {"text"}:
                 return Decision(False, "replies may only contain text", "write")
@@ -166,11 +203,15 @@ class Policy:
             return Decision(True, method, "write")
         return Decision(False, f"Telegram {method} not allowed", "write")
 
-    def _text_and_rate(self, text: str, key: str, limit: int = PER_RECIPIENT_PER_HOUR) -> Decision:
+    def _text_and_rate(self, text: str, key: str, limit: int = PER_RECIPIENT_PER_HOUR, subject: str = "") -> Decision:
         if not text or not text.strip():
             return Decision(False, "empty message", "write")
         if len(text) > MAX_TEXT:
             return Decision(False, f"message too long ({len(text)} characters)", "write")
+        recipient = key.split(":", 1)[1] if key.startswith("email:") else ""
+        problem = content_problem(f"{subject}\n{text}", recipient, self.inbox, self.emails, self.links, self.contacts)
+        if problem:
+            return Decision(False, problem, "write")
         if not self._rate_ok(key, limit):
             return Decision(False, f"rate limit reached for {key.split(':', 1)[1]}", "write")
         return Decision(True, "allowed", "write:" + key)

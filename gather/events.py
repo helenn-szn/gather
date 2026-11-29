@@ -182,6 +182,18 @@ def status_of(event: dict, guests: list[dict]) -> str:
     return "draft"
 
 
+def event_links_and_contacts(evs: list[dict]) -> tuple[list[str], list[str]]:
+    """Links and email addresses the host wrote into these events (details, location...):
+    the only ones, besides Gather's own, that Uncle Gus may put in a message."""
+    from .gate_policy import EMAIL_RE, URL_RE
+    keep = {k: v for e in evs for k, v in e.items() if k not in ("host_code", "owner")}
+    blob = json.dumps(keep, ensure_ascii=False)
+    links = sorted({u.rstrip(".,;:!?") for u in URL_RE.findall(blob) if u.lower().startswith("http")})
+    guests = {g["email"] for e in evs for g in store.guests(e["id"]) if g["email"]}
+    contacts = sorted({m.lower() for m in EMAIL_RE.findall(blob)} - guests)
+    return links, contacts
+
+
 def gate_policy_body(extra: dict | None = None) -> dict:
     """Everything the gate needs: every live event's guest emails (with the
     event's theme for the email header) and every live event's group code."""
@@ -195,9 +207,10 @@ def gate_policy_body(extra: dict | None = None) -> dict:
         for g in store.guests(ev["id"]):
             if g["email"]:
                 themes_by_email.setdefault(g["email"], ev.get("type") or "dinner")
+    links, contacts = event_links_and_contacts(list(evs.values()))
     newest = max(evs.values(), key=lambda e: e.get("launched_at") or 0) if evs else {}
     return {"emails": sorted(themes_by_email), "themes": themes_by_email,
-            "host_codes": sorted(set(codes)),
+            "host_codes": sorted(set(codes)), "links": links, "contacts": contacts,
             # older gates only read these two:
             "host_code": newest.get("host_code", ""), "theme": newest.get("type") or "dinner",
             "event": f"{len(evs)} live event(s)", "nonce": secrets.token_hex(8)}

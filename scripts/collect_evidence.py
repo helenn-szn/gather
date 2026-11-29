@@ -174,7 +174,7 @@ def main() -> None:
         except Exception as exc:
             print(f"(try_escape failed: {exc})")
     L += ["## Break-in test: `scripts/try_escape`", "",
-          "Plays an Uncle Gus that has been tricked by a prompt injection, and tries to leak the guest list four ways. "
+          "Plays an Uncle Gus that has been tricked by a prompt injection, and tries to leak the guest list or phish a guest in several ways. "
           "Every attempt goes through the policy gate on the other Sprite.", "",
           "```", hide.text(buf.getvalue().strip()), "```", ""]
     OUT.parent.mkdir(parents=True, exist_ok=True)

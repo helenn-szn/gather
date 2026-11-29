@@ -28,6 +28,35 @@ GROUP_MAX_PER_HOUR = 12          # per event group
 ALL_GROUPS_MAX_PER_HOUR = 60     # across every host's groups
 
 
+def clean_content(event: dict, text: str, recipient: str = "") -> str:
+    """Remove any link or email address the gate would refuse (one the model made up, or another
+    guest's address), so the guest still gets the rest of the message. The gate checks again."""
+    from . import events as _events
+    from .gate_policy import EMAIL_RE, URL_RE, content_problem
+    links, contacts = _events.event_links_and_contacts([event])
+    guests = [g["email"] for g in store.guests(event["id"]) if g["email"]]
+    inbox = (config.inbox_id() or "").lower()
+    removed = []
+
+    def check_url(m):
+        bad = content_problem(m.group(0), recipient, inbox, guests, links, contacts)
+        if bad:
+            removed.append(m.group(0)[:60])
+            return "(link removed)"
+        return m.group(0)
+
+    def check_mail(m):
+        bad = content_problem(m.group(0), recipient, inbox, guests, links, contacts)
+        if bad:
+            removed.append(m.group(0))
+            return "(address removed)"
+        return m.group(0)
+    out = EMAIL_RE.sub(check_mail, URL_RE.sub(check_url, text))
+    if removed:
+        store.activity("blocked", f"Took {len(removed)} unapproved link(s) or address(es) out of a message before sending")
+    return out
+
+
 def send_to_group(event: dict, text: str, reply_to: int | None = None, pin_it: bool = False) -> bool:
     """Post in the event's connected Telegram group, with its own rate limit."""
     import json
@@ -39,7 +68,7 @@ def send_to_group(event: dict, text: str, reply_to: int | None = None, pin_it: b
         return _block(None, f"more than {GROUP_MAX_PER_HOUR} group messages in an hour")
     if store.recent_group_outbound(3600) >= ALL_GROUPS_MAX_PER_HOUR:
         return _block(None, "Uncle Gus has sent too many group messages this hour")
-    text = text.strip()
+    text = clean_content(event, text.strip())
     if not text or len(text) > MAX_LENGTH:
         return _block(None, "group message empty or too long")
     try:
@@ -72,6 +101,9 @@ def send_to_guest(guest_id: int, text: str, *, subject: str = "A note from Uncle
     # Rule 1: only real guests of an event Gus is looking after.
     if not event or event.get("status") != "live":
         return _block(guest_id, "recipient is not on the guest list of a live event")
+
+    # Rule 1b: no links or addresses that aren't from the event (the gate enforces this too).
+    text = clean_content(event, text, guest.get("email") or "")
 
     # Rule 2: rate limit.
     limit = config.max_messages_per_guest_per_hour()

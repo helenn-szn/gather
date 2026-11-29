@@ -18,6 +18,14 @@ def main() -> None:
     store.init()
     threading.Thread(target=dashboard.serve, daemon=True).start()
     store.activity("info", "Uncle Gus is on duty")
+    if store.live_events():  # tell the gate the current guest lists and links (e.g. after an update)
+        try:
+            from gather import events
+            err = events.sync_gate()
+            if err:
+                store.activity("info", f"Couldn't update the policy gate at start: {err}")
+        except Exception as exc:
+            store.activity("info", f"Couldn't update the policy gate at start: {exc}")
     while True:
         started = time.time()
         # Telegram long-polling doubles as the wait between checks.
