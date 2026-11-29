@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-11-29 22:56 UTC",
+  "generated_at": "2026-11-29 23:01 UTC",
   "agent": {
     "events": 4,
     "live_events": 4,
@@ -158,7 +158,7 @@
     }
   ],
   "sources_sha256": {
-    "docs/evidence/agent.md": "a69a50c1c22201565c1cbb7986ce467fc72d31f885935ced48586f36a1cbe903",
+    "docs/evidence/agent.md": "8b004b26ff15ca1357063e1f265b95d3f418b8f2982b29a9872549877613553f",
     "docs/evidence/gate.md": "15f7336c158b857161e05817927f9836396c027317a023040596b47f6af916fb",
     "docs/evidence/live-story.md": "a0773882a3a4968e7672c6cbe7371e2dfb550e09b5efa61302a922de5a81a57d",
     "docs/evidence/tests.md": "b3ccf87710102001e4391d49ff50128819a27fe182cdb2f8497b2c283c1b966d",

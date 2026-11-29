@@ -154,7 +154,8 @@ def main() -> None:
         when = dt.datetime.fromtimestamp(m["created_at"], dt.timezone.utc).strftime("%d %b %H:%M UTC")
         L += [f"**{hide.guest(g)}** by {m['channel']}, {when}", "",
               "> " + hide.text(m["text"].strip())[:400].replace("\n", "\n> "), "",
-              f"On record: **{g['status']}**, party of {g['party_size']}, dietary: {', '.join(g['dietary']) or 'none'}, "
+              f"On record: **{g['status']}**, party of {g['party_size']}, dietary needs: {', '.join(g['dietary']) or 'none'}, "
+              f"would love: {hide.text(', '.join(g.get('likes') or [])) or 'nothing noted'}, "
               f"bringing: {hide.text(g['bringing'] or 'nothing yet')}", ""]
         if ans:
             L += ["Uncle Gus: _" + hide.text(ans["text"].strip()).replace("\n", " ")[:300] + "…_", ""]

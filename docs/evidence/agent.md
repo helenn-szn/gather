@@ -1,6 +1,6 @@
 # Evidence from the live agent Sprite
 
-Collected **2026-11-29 22:56 UTC** on `gather-agent` by `python3 -m scripts.collect_evidence`.
+Collected **2026-11-29 23:01 UTC** on `gather-agent` by `python3 -m scripts.collect_evidence`.
 Real names and email addresses are replaced with Guest A, guest1@hidden and so on.
 
 ## Connectors this Sprite can use
@@ -16,7 +16,9 @@ From the Sprites connector list, as seen from this Sprite. IDs and account detai
 
 ```
 === LLM through the OpenRouter connector ===
-Hello, my dear host! I'm Uncle Gus, your personal AI gathering organizer, here to make sure your events are enjoyable and that nobody leaves hungry.
+Hello, my dear host! I'm Uncle Gus, your personal AI gathering supervisor, here to ensure your guests feel welcomed and well-fed—nobody leaves hungry on my watch! 
+
+Your Uncle Gus
 ```
 
 ## What Gather has done on this Sprite
@@ -42,7 +44,7 @@ Each block: the guest's own words, what Gather now has on record for them, and t
 
 > Hi Uncle Gus, I won't be available for the event. sent my regards to Guest H
 
-On record: **declined**, party of 1, dietary: none, bringing: nothing yet
+On record: **declined**, party of 1, dietary needs: none, would love: nothing noted, bringing: nothing yet
 
 Uncle Gus: _Ah, Guest A! I appreciate you letting me know. I'll make sure to pass on your regards to Guest H—she'll surely miss your festive spirit! Wishing you a merry season, wherever you may be. Don't hesitate to reach out if you have any questions or thoughts!…_
 
@@ -52,7 +54,7 @@ Uncle Gus: _Ah, Guest A! I appreciate you letting me know. I'll make sure to pas
 > 
 > I’ll be attending and I’m bringing a pack of soda and ice. I’m also allergic to peanut please take note.
 
-On record: **attending**, party of 1, dietary: peanut allergy, bringing: pack of soda and ice
+On record: **attending**, party of 1, dietary needs: peanut allergy, would love: nothing noted, bringing: pack of soda and ice
 
 Uncle Gus: _Oh, splendid news, dear Guest H! Your attendance is like a warm hug on a chilly Christmas night. I've noted your peanut allergy, and I appreciate you bringing the soda and ice; they will surely add to our festive cheer! Remember, let’s all shine in our Y2K Christmas outfits! Can't wait to celebrate …_
 
@@ -63,7 +65,7 @@ Uncle Gus: _Oh, splendid news, dear Guest H! Your attendance is like a warm hug 
 > I’m definitely bringing drinks (Coca-Cola to be precise)
 > Plans for gifting?
 
-On record: **attending**, party of 1, dietary: none, bringing: drinks (Coca-Cola)
+On record: **attending**, party of 1, dietary needs: none, would love: chicken, chips, bringing: drinks (Coca-Cola)
 
 Uncle Gus: _Ah, Guest F! I'm delighted to hear you're joining us for Christmas Dinner! Chicken and chips will be a treat, and Coca-Cola sounds perfect for the festivities. As for gifting plans, I'll need to check with Guest H. Stay tuned for more details! Uncle Gus.…_
 
