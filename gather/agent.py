@@ -114,7 +114,8 @@ def _handle_email(event: dict, guest: dict, msg: IncomingMessage) -> None:
     if saved and len(msg.text.strip()) < 40:
         # Just photos (maybe "here you go!"): say thanks without bothering the model.
         outbox.send_to_guest(guest["id"], f"Got {saved} photo{'s' if saved > 1 else ''}, thank you! "
-                             "They're in the album now.\n\nUncle Gus", reply_ref=msg.reply_ref,
+                             "They're in the album now. Nobody's blinking in them, as far as I can tell."
+                             "\n\nUncle Gus", reply_ref=msg.reply_ref,
                              channel="email", kind="photos")
         store.update_guest(guest["id"], last_inbound_at=time.time())
         return
@@ -219,8 +220,8 @@ def _telegram_photo(event: dict, msg: dict) -> None:
         store.activity("ignored", "Ignored a Telegram photo from someone who isn't a linked guest")
         return
     copied = photos.save_telegram_photo(event, guest, msg, in_group=False)
-    outbox.send_to_guest(guest["id"], "Lovely, thank you! " + ("I've added it to the group album." if copied
-                         else "It's saved for the album.") + "\n\nUncle Gus", channel="telegram", kind="photos")
+    outbox.send_to_guest(guest["id"], "Lovely, thank you! " + ("I've added it to the group album, front row." if copied
+                         else "It's saved for the album, in a place of honour.") + "\n\nUncle Gus", channel="telegram", kind="photos")
 
 
 def _private_telegram(event: dict | None, msg: IncomingMessage) -> None:
@@ -237,14 +238,16 @@ def _private_telegram(event: dict | None, msg: IncomingMessage) -> None:
             store.activity("info", f"{linked['name']} connected on Telegram")
             outbox.send_to_guest(
                 linked["id"],
-                f"Ah, {linked['name']}! Uncle Gus here, {event.get('host_name')}'s assistant "
-                f"for {event.get('name')} on {event.get('date')}. Are you coming? Any dietary "
-                "needs, and what could you bring? Ask me anything about the event too.",
+                f"Ah, {linked['name']}, my dear! Uncle Gus here, {event.get('host_name')}'s assistant "
+                f"for {event.get('name')} on {event.get('date')}, and keeper of the guest list. "
+                "Are you coming? Any dietary needs"
+                + ("" if event.get("food") in ("out", "catered") else ", and what could you bring")
+                + "? Ask me anything about the event too. I know everything. Well, everything about this party.",
                 channel="telegram", kind="welcome")
             return
         if not guest:
             telegram.send(msg.sender_id, "Hello! I'm Uncle Gus. I only chat with invited "
-                          "guests. Please use the invite link your host sent you.")
+                          "guests (house rules, and I wrote them). Please use the invite link your host sent you.")
             store.activity("ignored", f"Telegram user {msg.sender_name} has no valid invite link")
             return
     if not guest:

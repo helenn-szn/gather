@@ -169,7 +169,7 @@ td small,td b{overflow-wrap:anywhere}
   .guscard{margin-top:18px}
   .main{margin:0;border-radius:0;box-shadow:none}
   header.top{position:static;height:auto;padding:14px 18px}.content{padding:16px}
-  html,body{overflow-x:hidden}
+  html,body{overflow-x:clip}  /* clip, not hidden: hidden would stop the top bar staying pinned */
   input.i,textarea.i,select.i,.evpick{font-size:16px}  /* under 16px, iPhones zoom in on tap */
   .fi{flex-wrap:wrap;gap:2px 10px}.fi .w,.fi .kd{flex:0 0 auto}.fi > :last-child{flex:1 1 100%}
   table.gt thead{display:none}

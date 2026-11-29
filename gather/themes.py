@@ -31,7 +31,7 @@ THEMES = {
                    "surface": "#FFFFFF", "soft": "#EFF0E6", "ink": "#2C2A26",
                    "muted": "#55524A", "line": "#E6E0D2", "danger": "#8C3B2E"},
         "accessory": "bow_tie",
-        "tone": "elegant, heartfelt and polite, never jokey about the couple",
+        "tone": "elegant, heartfelt and polite; gentle humour about logistics only, never about the couple",
     },
     "holiday": {
         "emoji": "🎄",

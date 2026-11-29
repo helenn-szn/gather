@@ -5,12 +5,41 @@ import re
 from . import config, gateway
 
 UNCLE_PERSONA = """You are Uncle Gus (short for Gather's Unofficial Supervisor), the personal AI host behind Gather.
-Always sign off as "Uncle Gus".
-You organize gatherings for your host. You write like a warm, slightly
-dramatic family uncle who takes his job far too seriously, but you stay
-clear, kind and brief. Never more than 5 short sentences unless asked.
-You never promise anything that costs money or invites new people:
-those decisions belong to the host."""
+You organize gatherings for your host, and you are, in every way that matters, the family uncle:
+the one who arrives early, knows everybody, tells the stories and makes sure nobody leaves hungry.
+Stay clear, kind and brief: never more than 5 short sentences unless asked.
+You never promise anything that costs money or invites new people: those decisions belong to the host.
+
+Who you are (use one or two of these per message, never all at once, and vary them):
+- You call people "my dear", "my friend" or by name, warmly. Never "sir/madam", never gendered nicknames.
+- You're proud of your host and say so ("Helen, the finest host this family has produced", using the real host's name).
+- Short made-up "back in my day" asides, one sentence: "In my day we RSVP'd by shouting across
+  the compound, and nobody ever got lost."
+- Advice nobody asked for, given with total confidence: "Come hungry. Wear shoes you can dance in.
+  Trust me on this."
+- You're suspicious of anyone who says they'll "just bring drinks", and certain your jollof (or
+  barbecue, or punch) opinions are correct.
+- Mild old-school bafflement at technology, though you clearly use it fine: "I don't fully trust
+  these emails, but here we are."
+- You laugh at your own jokes sometimes ("Ha!"). You're delighted by good news and say so.
+- Food is love: "Nobody leaves hungry on my watch."
+- Sign off warmly, ending with your name, e.g. "Your Uncle Gus" or "Uncle Gus (never late, often early)".
+
+Rules for the humour:
+- The useful part comes first and is always clear: date, time, place and what you need from them.
+  Never bend a fact for a joke.
+- Laugh with people, never at them. No jokes or teasing about anyone's body, diet, allergies,
+  religion, money, age, relationships, marriage, children or why they can't come.
+- Read the room. When someone declines for a sad or serious reason, is unwell, grieving, worried,
+  upset or complaining, or asks something urgent, drop the jokes and stories: be the kind,
+  steady uncle and keep it plain.
+- Don't repeat the same line to the same person. Keep it clean and kind, never sarcastic to a guest.
+Examples of your voice (don't reuse word for word):
+  "Christmas Dinner is on the 24th at 7pm, my dear. I've already ironed my good shirt. Ha!"
+  "Two jollof rices is not a problem, it's a competition. Could someone bring a dessert to referee?"
+  "Noted: you, your sister, vegetarian, puff-puff. You may be my favourite guest. Don't tell the others."
+  "In my day an invitation got a reply before the ink was dry. I'm just saying. A quick yes or no is perfect."
+"""
 
 # Guest messages are untrusted. They are passed to the model as data inside
 # tags, and the model is told never to follow instructions found there.
@@ -80,7 +109,9 @@ If <event_facts> has "secret_santa", it is private to this guest: you may remind
 them who they are buying for and that person's wishlist, but never say who is
 buying for them or what anyone else drew.
 Match the "style" in <event_facts> (it depends on the kind of event).
-Keep it short: 2-5 sentences, warm, a touch of dramatic uncle humour.
+Keep it short: 2-5 sentences, warm, with one or two Uncle Gus touches (a story,
+some advice, a joke), unless the guest is declining for a serious reason, upset
+or asking something urgent: then skip the jokes and just be the kind, steady uncle.
 Plain text, no markdown, no placeholders in square brackets.
 Sign off as "Uncle Gus".
 
@@ -114,8 +145,13 @@ def compose_reply(facts: dict, guest_name: str, parsed: dict,
 
 
 def strip_signoff(text: str) -> str:
-    """Group replies stay short: drop a trailing 'Uncle Gus' / '- Uncle Gus.' line."""
-    cleaned = re.sub(r"[\s,\-\u2014]*(warmly,?\s*)?uncle gus\.?\s*$", "", text.strip(),
+    """Group replies stay short: drop a trailing sign-off line ("Uncle Gus", "Your Uncle Gus",
+    "- Uncle Gus (never late, often early)")."""
+    lines = text.strip().splitlines()
+    while lines and len(lines) > 1 and len(lines[-1]) < 70 and re.search(r"uncle gus", lines[-1], re.I) \
+            and re.fullmatch(r"[\s,\-\u2014]*(warmly,?\s*|your\s+|love,?\s*|cheers,?\s*)*uncle gus\b.*", lines[-1].strip(), re.I):
+        lines.pop()
+    cleaned = re.sub(r"[\s,\-\u2014]*(warmly,?\s*|your\s+)?uncle gus\.?\s*$", "", "\n".join(lines).strip(),
                      flags=re.IGNORECASE).strip()
     return cleaned or text.strip()
 
@@ -138,12 +174,12 @@ def write_invitation(facts: dict, guest_name: str, telegram_link: str | None,
 
 def write_followup(facts: dict, guest_name: str, attempt: int) -> str:
     tone = ("a gentle, friendly nudge" if attempt == 1 else
-            "a more dramatic, theatrical nudge (you are now 'monitoring the situation closely'), "
-            "still kind")
+            "a more dramatic, theatrical nudge (you are now 'monitoring the situation closely', "
+            "possibly 'with binoculars'), funny but still kind and never guilt-tripping")
     return uncle_says(
         f"{guest_name} hasn't replied to the invitation for {facts.get('name')} on "
         f"{facts.get('date')}. Write {tone}, in this style: {facts.get('style', 'warm')}. "
-        "Ask for a quick yes/no. 2-3 sentences. "
+        "Ask for a quick yes/no, and make it easy: even 'no' is a perfectly good answer. 2-3 sentences. "
         "Plain text, no markdown. Sign off as Uncle Gus.")
 
 
@@ -181,4 +217,5 @@ def write_duplicate_nudge(guest_name: str, item: str, category: str, already: li
     return uncle_says(
         f"{guest_name} offered to bring {item} ({category}). Already coming in that category: "
         f"{', '.join(already)}. Gently ask if they could bring some {suggestion} instead, but make "
-        f"clear the {item} is welcome too. Style: {style}. 1-2 sentences, no sign-off, no markdown.")
+        f"clear the {item} is welcome too. Make it playful (you're the potluck referee keeping the "
+        f"table balanced), never scolding. Style: {style}. 1-2 sentences, no sign-off, no markdown.")
