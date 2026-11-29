@@ -57,7 +57,7 @@ def main() -> None:
         "OPENROUTER_GATEWAY": openrouter,
         "OPENROUTER_CHAT_PATH": "/v1/chat/completions",
         "AGENTMAIL_INBOX": old.get("AGENTMAIL_INBOX", "uncle-gather@agentmail.to"),
-        "TEST_GUEST_EMAIL": "tunmisealabi62@gmail.com",
+        "TEST_GUEST_EMAIL": "you@example.com",
         "HOST_NAME": "Helen",
         "GATHER_MODEL": "openai/gpt-4o-mini",
         "DASHBOARD_KEY": key,

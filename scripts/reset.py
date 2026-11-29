@@ -19,7 +19,7 @@ from gather.photos import PHOTO_DIR
 
 def main() -> None:
     if "--yes" not in sys.argv:
-        if input("This clears all events, guests and activity. Type RESET to continue: ").strip() != "RESET":
+        if "RESET" not in input("This clears all events, guests and activity. Type RESET to continue: ").upper():
             print("Nothing changed.")
             return
     if store.DB_FILE.exists():

@@ -1,0 +1,11 @@
+SKIP  run_dash2_test (needs Playwright)
+SKIP  run_extras_test (needs Playwright)
+OK    run_friday_test: 29 checks
+OK    run_gate_test: 30 checks
+OK    run_groups_test: 26 checks
+SKIP  run_import_test (needs Playwright)
+OK    run_memory_test: 10 checks
+OK    run_multihost_test: 65 checks
+OK    run_potluck_test: 7 checks
+
+2026-11-29 14:47 UTC  167 checks passed, 0 failed
