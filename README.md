@@ -335,7 +335,7 @@ python3 -m scripts.invite
 ### 7. Open the dashboard
 ```bash
 sprite url                           # shows the Sprite's URL
-sprite url update --auth public      # optional: open it without a Fly login
+sprite config update -s gather-agent --url-auth public   # optional: open it without a Fly login
 ```
 Then visit `https://<sprite-url>/?key=<DASHBOARD_KEY>`. The dashboard always
 needs the key, because it shows guest names and emails.
